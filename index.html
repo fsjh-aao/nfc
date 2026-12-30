@@ -407,9 +407,14 @@
     }
 
     .result-hint {
-      margin-top: 22px;
-      font-size: 13px;
-      opacity: 0.85;
+      margin-top: 26px;
+      font-size: 18px;
+      font-weight: 800;
+      background: rgba(255, 255, 255, 0.22);
+      border: 2px solid rgba(255, 255, 255, 0.65);
+      padding: 12px 26px;
+      border-radius: 999px;
+      letter-spacing: 0.04em;
     }
 
     /* 管理彈窗 */
@@ -595,12 +600,12 @@
     </section>
   </div>
 
-  <!-- 全螢幕高對比結果提示 -->
+  <!-- 全螢幕高對比結果提示（需點一下畫面才繼續掃下一位） -->
   <div class="result-overlay" id="resultOverlay">
     <div class="result-icon" id="resultIcon">✅</div>
     <div class="result-title" id="resultTitle">領取成功！</div>
     <div class="result-detail" id="resultDetail"></div>
-    <div class="result-hint">點擊畫面任意處可立即繼續刷下一位</div>
+    <div class="result-hint">👆 點一下畫面，繼續掃描下一位</div>
   </div>
 
   <!-- 設定與管理彈窗 -->
@@ -689,8 +694,8 @@
     let unsubscribeCount = null;
     let isNfcRunning = false;
     let isProcessing = false;
+    let isWaitingTap = false; // 結果畫面顯示中，鎖定不接受新感應，需點一下畫面才掃下一位
     let lastSuccessCard = { id: "", time: 0 };
-    let overlayTimer = null;
     let localSessionCount = 0;
     const recentLogs = [];
 
@@ -895,6 +900,8 @@
     // 核心防重複領取引擎（原子交易：0.1~0.3 秒完成判定）
     // =========================================================================
     async function processCardClaim(rawCode, sourceLabel) {
+      if (isWaitingTap || isProcessing) return;
+
       const cardId = sanitizeId(rawCode);
       if (!cardId) return;
 
@@ -904,7 +911,6 @@
         return;
       }
 
-      if (isProcessing) return;
       isProcessing = true;
       const startMs = performance.now();
       const station = getActiveStation();
@@ -967,8 +973,7 @@
             "ok",
             "✅",
             "領取成功！",
-            `請發放闖關券<br/>卡號：${cardId}<br/>站點：${station}（${result.record.claimedAtText}）`,
-            1600
+            `請發放闖關券<br/>卡號：${cardId}<br/>站點：${station}（${result.record.claimedAtText}）`
           );
           pushRecentLog({
             cardId,
@@ -986,8 +991,7 @@
             "dup",
             "⛔",
             "你已領取過！",
-            `此學生證不可重複領取<br/>首次領取：<b>${prevTime}</b> 於 <b>${prevStation}</b><br/>卡號：${cardId}`,
-            3200
+            `此學生證不可重複領取<br/>首次領取：<b>${prevTime}</b> 於 <b>${prevStation}</b><br/>卡號：${cardId}`
           );
           pushRecentLog({
             cardId,
@@ -1004,29 +1008,24 @@
           "warn",
           "⚠️",
           "連線失敗，請重試",
-          `無法連線至雲端資料庫<br/>${err.message || err}`,
-          2800
+          `無法連線至雲端資料庫<br/>${err.message || err}`
         );
       } finally {
         isProcessing = false;
       }
     }
 
-    function showResultOverlay(type, icon, title, detailHtml, autoCloseMs) {
-      if (overlayTimer) clearTimeout(overlayTimer);
+    function showResultOverlay(type, icon, title, detailHtml) {
+      isWaitingTap = true;
       resultOverlay.className = `result-overlay show ${type}`;
       resultIcon.textContent = icon;
       resultTitle.textContent = title;
       resultDetail.innerHTML = detailHtml;
-
-      overlayTimer = setTimeout(() => {
-        resultOverlay.classList.remove("show");
-      }, autoCloseMs);
     }
 
     resultOverlay.addEventListener("click", () => {
-      if (overlayTimer) clearTimeout(overlayTimer);
       resultOverlay.classList.remove("show");
+      isWaitingTap = false;
     });
 
     function pushRecentLog(entry) {
@@ -1080,17 +1079,19 @@
         }
 
         ndef.onreadingerror = () => {
+          if (isWaitingTap || isProcessing) return;
           playTone("dup");
-          showResultOverlay("warn", "⚠️", "卡片感應不完整", "請將學生證再貼穩手機背面一次", 1500);
+          showResultOverlay("warn", "⚠️", "卡片感應不完整", "請將學生證再貼穩手機背面一次");
         };
 
         ndef.onreading = (event) => {
+          if (isWaitingTap || isProcessing) return;
           // 優先讀取實體卡片出廠唯一序號 UID (serialNumber)
           const uid = event.serialNumber || "";
           if (uid) {
             processCardClaim(uid, "NFC");
           } else {
-            showResultOverlay("warn", "⚠️", "無法取得卡號", "此卡片未提供 UID，請改輸入學號", 1800);
+            showResultOverlay("warn", "⚠️", "無法取得卡號", "此卡片未提供 UID，請改輸入學號");
           }
         };
       } catch (err) {
