@@ -750,7 +750,7 @@
         掃完一位 → 點一下螢幕 → 再掃下一位
       </div>
       <button type="button" class="btn-main" id="btnStartNfc">🚀 啟動 NFC 學生證感應 (Android)</button>
-      <button type="button" class="btn-camera" id="btnToggleCamera">📷 啟動相機掃條碼 / QR Code (iPhone 適用)</button>
+      <button type="button" class="btn-camera" id="btnToggleCamera">📷 啟動相機掃碼 (iPhone 通用)</button>
       <div class="camera-wrap" id="cameraWrap">
         <div id="cameraReader" style="width:100%;"></div>
       </div>
@@ -1554,7 +1554,7 @@
       isCameraRunning = false;
       cameraWrap.classList.remove("show");
       btnToggleCamera.classList.remove("active");
-      btnToggleCamera.textContent = "📷 啟動相機掃條碼 / QR Code (iPhone 適用)";
+      btnToggleCamera.textContent = "📷 啟動相機掃碼 (iPhone 通用)";
       if (!isNfcRunning) {
         scannerCard.classList.remove("scanning");
         nfcRing.style.display = "flex";
@@ -1631,7 +1631,7 @@
       btnToggleCamera.style.background = "var(--primary)";
       btnToggleCamera.style.color = "#ffffff";
       btnToggleCamera.style.borderColor = "transparent";
-      btnToggleCamera.textContent = "📷 啟動相機掃描學生證條碼 / QR Code";
+      btnToggleCamera.textContent = "📷 啟動相機掃碼 (iPhone 通用)";
       nfcStatusTitle.textContent = "點擊下方按鈕開啟相機掃描";
       nfcStatusDesc.innerHTML = "iPhone 專用模式：對準學生證條碼或 QR Code 即可極速發放<br/>掃完一位 → 點一下螢幕 → 再掃下一位";
     }
