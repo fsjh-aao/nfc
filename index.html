@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>NFC 學生證闖關券領取系統</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
   <style>
     :root {
       --bg: #0f172a;
@@ -37,6 +43,140 @@
       overflow-x: hidden;
     }
 
+    /* ================= 登入認證畫面 (Lock Screen) ================= */
+    .auth-screen {
+      min-height: 100%;
+      max-width: 460px;
+      margin: 0 auto;
+      padding: 28px 18px 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    .auth-screen.hidden { display: none; }
+
+    .auth-card {
+      background: var(--surface);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 22px;
+      padding: 24px 20px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
+    }
+
+    .auth-logo {
+      width: 68px;
+      height: 68px;
+      margin: 0 auto 12px;
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 8px 22px rgba(37, 99, 235, 0.35);
+    }
+
+    .auth-logo img {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .auth-title {
+      text-align: center;
+      font-size: 20px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+
+    .auth-sub {
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 18px;
+      line-height: 1.5;
+    }
+
+    .pin-input {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 2px solid rgba(96, 165, 250, 0.45);
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: 0.25em;
+      text-align: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      outline: none;
+      margin-bottom: 12px;
+    }
+
+    .pin-input:focus {
+      border-color: #60a5fa;
+      box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.25);
+    }
+
+    .auth-error {
+      background: rgba(239, 68, 68, 0.16);
+      border: 1px solid rgba(239, 68, 68, 0.5);
+      color: #fca5a5;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      margin-bottom: 12px;
+      display: none;
+    }
+    .auth-error.show { display: block; }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 18px 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    .divider::before, .divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .btn-google {
+      width: 100%;
+      padding: 12px 16px;
+      border-radius: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 14.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .btn-install {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(74, 222, 128, 0.45);
+      background: rgba(22, 163, 74, 0.18);
+      color: #86efac;
+      font-size: 13.5px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      display: none;
+    }
+    .btn-install.show { display: block; }
+
+    /* ================= 主畫面 ================= */
     .app {
       min-height: 100%;
       max-width: 560px;
@@ -46,8 +186,8 @@
       flex-direction: column;
       gap: 12px;
     }
+    .app.hidden { display: none; }
 
-    /* 頂部資訊列 */
     .topbar {
       background: var(--surface);
       border: 1px solid rgba(255, 255, 255, 0.08);
@@ -56,7 +196,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
     }
 
     .brand {
@@ -67,20 +207,16 @@
     }
 
     .brand-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 12px;
-      background: rgba(59, 130, 246, 0.2);
-      border: 1px solid rgba(96, 165, 250, 0.35);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 20px;
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      overflow: hidden;
       flex-shrink: 0;
     }
+    .brand-icon img { width: 100%; height: 100%; display: block; }
 
     .brand-title {
-      font-size: 16px;
+      font-size: 15.5px;
       font-weight: 700;
       white-space: nowrap;
       overflow: hidden;
@@ -88,7 +224,7 @@
     }
 
     .brand-sub {
-      font-size: 12px;
+      font-size: 11.5px;
       color: var(--muted);
       display: flex;
       align-items: center;
@@ -104,23 +240,29 @@
       background: var(--warn);
     }
     .dot.online { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
-    .dot.demo { background: #f59e0b; box-shadow: 0 0 8px #f59e0b; }
     .dot.offline { background: #ef4444; }
+
+    .top-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
 
     .icon-btn {
       background: var(--surface-2);
       color: var(--text);
       border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: 10px;
-      padding: 8px 12px;
-      font-size: 13px;
+      padding: 7px 10px;
+      font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
       font-family: inherit;
     }
+    .icon-btn.admin-only { display: none; background: #1d4ed8; border-color: #60a5fa; }
+    .icon-btn.admin-only.show { display: inline-block; }
 
-    /* 統計卡片 */
     .stats-row {
       display: grid;
       grid-template-columns: 1fr 1fr 1.2fr;
@@ -131,7 +273,7 @@
       background: var(--surface);
       border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: 14px;
-      padding: 10px 12px;
+      padding: 10px 10px;
       text-align: center;
     }
 
@@ -147,7 +289,6 @@
       color: #60a5fa;
       line-height: 1.1;
     }
-
     .stat-val.green { color: #4ade80; }
 
     .station-select {
@@ -163,17 +304,16 @@
       margin-top: 2px;
     }
 
-    /* 主感應區 */
     .scanner-card {
       background: linear-gradient(180deg, #1e293b 0%, #172033 100%);
       border: 2px solid rgba(59, 130, 246, 0.35);
       border-radius: 20px;
-      padding: 22px 18px;
+      padding: 20px 18px;
       text-align: center;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 14px;
+      gap: 13px;
       position: relative;
       overflow: hidden;
     }
@@ -184,16 +324,15 @@
     }
 
     .nfc-ring {
-      width: 116px;
-      height: 116px;
+      width: 110px;
+      height: 110px;
       border-radius: 50%;
       background: rgba(59, 130, 246, 0.15);
       border: 3px solid rgba(96, 165, 250, 0.55);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 50px;
-      position: relative;
+      font-size: 46px;
       transition: all 0.25s ease;
     }
 
@@ -209,16 +348,8 @@
       100% { box-shadow: 0 0 0 0 rgba(74, 222, 128, 0); }
     }
 
-    .nfc-status-title {
-      font-size: 19px;
-      font-weight: 800;
-    }
-
-    .nfc-status-desc {
-      font-size: 13px;
-      color: var(--muted);
-      line-height: 1.5;
-    }
+    .nfc-status-title { font-size: 18px; font-weight: 800; }
+    .nfc-status-desc { font-size: 13px; color: var(--muted); line-height: 1.5; }
 
     .btn-main {
       width: 100%;
@@ -232,16 +363,13 @@
       font-family: inherit;
       cursor: pointer;
       box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35);
-      transition: transform 0.12s ease, background 0.15s ease;
     }
-
     .btn-main:active { transform: scale(0.98); }
     .btn-main.active {
       background: #15803d;
       box-shadow: 0 6px 18px rgba(21, 128, 61, 0.35);
     }
 
-    /* 手動 / USB 讀卡機備援區 */
     .manual-box {
       background: var(--surface);
       border: 1px solid rgba(255, 255, 255, 0.08);
@@ -258,10 +386,7 @@
       align-items: center;
     }
 
-    .manual-form {
-      display: flex;
-      gap: 8px;
-    }
+    .manual-form { display: flex; gap: 8px; }
 
     .manual-input {
       flex: 1;
@@ -274,7 +399,6 @@
       font-family: inherit;
       outline: none;
     }
-
     .manual-input:focus {
       border-color: #60a5fa;
       box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
@@ -293,7 +417,6 @@
       white-space: nowrap;
     }
 
-    /* 最近紀錄 */
     .log-box {
       background: var(--surface);
       border: 1px solid rgba(255, 255, 255, 0.08);
@@ -308,17 +431,13 @@
       align-items: center;
       margin-bottom: 8px;
     }
-
-    .log-header h3 {
-      font-size: 13.5px;
-      color: var(--muted);
-    }
+    .log-header h3 { font-size: 13.5px; color: var(--muted); }
 
     .log-list {
       display: flex;
       flex-direction: column;
       gap: 6px;
-      max-height: 220px;
+      max-height: 210px;
       overflow-y: auto;
     }
 
@@ -333,19 +452,9 @@
       font-size: 12.5px;
       border-left: 3.5px solid #22c55e;
     }
-
     .log-item.dup { border-left-color: #ef4444; }
-
-    .log-uid {
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-weight: 700;
-      font-size: 13px;
-    }
-
-    .log-meta {
-      font-size: 11px;
-      color: var(--muted);
-    }
+    .log-uid { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; font-size: 13px; }
+    .log-meta { font-size: 11px; color: var(--muted); }
 
     .badge {
       padding: 2px 8px;
@@ -357,7 +466,7 @@
     .badge.ok { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
     .badge.dup { background: rgba(239, 68, 68, 0.22); color: #f87171; }
 
-    /* 全螢幕結果覆蓋層 (高對比防誤看) */
+    /* 全螢幕高對比結果覆蓋層（需點一下畫面才掃下一位） */
     .result-overlay {
       position: fixed;
       inset: 0;
@@ -372,7 +481,6 @@
       cursor: pointer;
       animation: fadeIn 0.12s ease-out;
     }
-
     .result-overlay.show { display: flex; }
     .result-overlay.ok { background: var(--ok-bg); }
     .result-overlay.dup { background: var(--err-bg); }
@@ -383,19 +491,8 @@
       to { opacity: 1; transform: scale(1); }
     }
 
-    .result-icon {
-      font-size: 88px;
-      line-height: 1;
-      margin-bottom: 14px;
-    }
-
-    .result-title {
-      font-size: 34px;
-      font-weight: 900;
-      letter-spacing: 0.03em;
-      margin-bottom: 10px;
-    }
-
+    .result-icon { font-size: 88px; line-height: 1; margin-bottom: 14px; }
+    .result-title { font-size: 34px; font-weight: 900; letter-spacing: 0.03em; margin-bottom: 10px; }
     .result-detail {
       font-size: 17px;
       font-weight: 600;
@@ -405,7 +502,6 @@
       line-height: 1.6;
       max-width: 92%;
     }
-
     .result-hint {
       margin-top: 26px;
       font-size: 18px;
@@ -422,23 +518,22 @@
       position: fixed;
       inset: 0;
       z-index: 1100;
-      background: rgba(0, 0, 0, 0.72);
+      background: rgba(0, 0, 0, 0.75);
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 16px;
+      padding: 14px;
     }
-
     .modal-backdrop.show { display: flex; }
 
     .modal {
       width: 100%;
-      max-width: 460px;
+      max-width: 470px;
       background: var(--surface);
       border: 1px solid rgba(255, 255, 255, 0.14);
       border-radius: 18px;
       padding: 18px;
-      max-height: 88vh;
+      max-height: 90vh;
       overflow-y: auto;
     }
 
@@ -448,21 +543,26 @@
       align-items: center;
       margin-bottom: 14px;
     }
-
     .modal-head h2 { font-size: 17px; }
 
-    .field {
+    .section-box {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 12px;
       margin-bottom: 12px;
     }
 
-    .field label {
-      display: block;
-      font-size: 12.5px;
-      color: var(--muted);
-      margin-bottom: 5px;
+    .section-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #93c5fd;
+      margin-bottom: 8px;
     }
 
-    .field input {
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .field input, .field select {
       width: 100%;
       background: var(--bg);
       color: var(--text);
@@ -473,17 +573,12 @@
       font-family: inherit;
     }
 
-    .btn-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 10px;
-    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
     .btn-sm {
       flex: 1;
-      min-width: 110px;
-      padding: 10px 12px;
+      min-width: 100px;
+      padding: 9px 12px;
       border-radius: 10px;
       border: none;
       font-size: 13px;
@@ -493,45 +588,79 @@
       color: #fff;
       background: var(--primary);
     }
-
     .btn-sm.sec { background: var(--surface-2); }
     .btn-sm.danger { background: #dc2626; }
     .btn-sm.green { background: #16a34a; }
 
-    .notice-banner {
-      background: rgba(245, 158, 11, 0.16);
-      border: 1px solid rgba(245, 158, 11, 0.45);
-      color: #fde68a;
+    .qr-preview {
+      margin-top: 10px;
+      text-align: center;
+      background: #ffffff;
+      color: #0f172a;
       border-radius: 12px;
-      padding: 10px 12px;
-      font-size: 12.5px;
-      line-height: 1.5;
+      padding: 12px;
       display: none;
     }
-    .notice-banner.show { display: block; }
+    .qr-preview.show { display: block; }
+    .qr-preview img { width: 200px; height: 200px; display: block; margin: 0 auto 8px; }
+    .qr-caption { font-size: 12.5px; font-weight: 700; }
   </style>
 </head>
 <body>
-  <div class="app">
-    <!-- 頂部狀態列 -->
+
+  <!-- ================= 認證鎖定畫面 ================= -->
+  <div class="auth-screen" id="authScreen">
+    <div class="auth-card">
+      <div class="auth-logo"><img src="./icon-192.png" alt="NFC App" /></div>
+      <div class="auth-title">校園闖關券 NFC 發放系統</div>
+      <div class="auth-sub" id="authEventHint">請輸入當次活動「志工通關碼」，或由主辦老師以學校 Google 帳號登入</div>
+
+      <div class="auth-error" id="authError"></div>
+
+      <form id="pinLoginForm">
+        <input
+          type="tel"
+          id="pinInput"
+          class="pin-input"
+          placeholder="輸入通關碼"
+          maxlength="10"
+          autocomplete="off"
+        />
+        <button type="submit" class="btn-main" id="btnPinLogin">🔓 驗證通關碼並開始發放</button>
+      </form>
+
+      <div class="divider">或由主辦老師管理登入</div>
+
+      <button type="button" class="btn-google" id="btnGoogleLogin">
+        🔑 管理員 Google 帳號登入
+      </button>
+
+      <div style="margin-top:12px;">
+        <button type="button" class="btn-install" id="btnInstallAuth">📲 安裝此系統為手機應用程式 (App)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 主操作畫面 ================= -->
+  <div class="app hidden" id="mainApp">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-icon">🎫</div>
+        <div class="brand-icon"><img src="./icon-192.png" alt="NFC" /></div>
         <div style="min-width:0;">
           <div class="brand-title" id="eventTitleDisplay">校園闖關券 NFC 發放</div>
           <div class="brand-sub">
-            <span class="dot" id="connDot"></span>
-            <span id="connText">連線中...</span>
+            <span class="dot online" id="connDot"></span>
+            <span id="roleBadgeText">連線中...</span>
           </div>
         </div>
       </div>
-      <button type="button" class="icon-btn" id="btnOpenSettings">⚙️ 設定 / 匯出</button>
+      <div class="top-actions">
+        <button type="button" class="icon-btn admin-only" id="btnOpenSettings">⚙️ 管理</button>
+        <button type="button" class="icon-btn" id="btnLogout" title="登出並切換角色">🚪 登出</button>
+      </div>
     </header>
 
-    <!-- 尚未設定 Firebase 提醒（可先本機測試 NFC） -->
-    <div class="notice-banner" id="demoBanner">
-      ⚠️ 尚未填入 Firebase 設定，目前為 <b>本機測試模式</b>（僅本支手機記住已領紀錄，無法跨手機同步）。請依 README 填入 <code>FIREBASE_CONFIG</code> 後推送至 GitHub Pages 即可多機即時同步！
-    </div>
+    <button type="button" class="btn-install" id="btnInstallMain">📲 安裝為手機 App（桌面一鍵開啟、無網址列）</button>
 
     <!-- 統計列 -->
     <section class="stats-row">
@@ -561,16 +690,16 @@
       <div class="nfc-ring" id="nfcRing">📡</div>
       <div class="nfc-status-title" id="nfcStatusTitle">點擊下方按鈕啟動 NFC 感應</div>
       <div class="nfc-status-desc" id="nfcStatusDesc">
-        支援 Android Chrome 直接感應學生證（免裝 App）<br />
-        感應後約 0.2 秒判定是否已領取過
+        支援 Android Chrome 直接感應學生證<br />
+        掃完一位 → 點一下螢幕 → 再掃下一位
       </div>
       <button type="button" class="btn-main" id="btnStartNfc">🚀 啟動 NFC 學生證感應</button>
     </section>
 
-    <!-- 備援輸入（iPhone / USB 讀卡機 / 忘帶學生證輸入學號） -->
+    <!-- 備援輸入 -->
     <section class="manual-box">
       <div class="manual-title">
-        <span>⌨️ 手動輸入學號 / USB NFC 讀卡機感應</span>
+        <span>⌨️ 手動輸入學號 / USB NFC 讀卡機</span>
         <span id="latencyText" style="color:#60a5fa;"></span>
       </div>
       <form class="manual-form" id="manualForm">
@@ -590,7 +719,7 @@
     <section class="log-box">
       <div class="log-header">
         <h3>📋 本機最近感應紀錄</h3>
-        <span style="font-size:11.5px; color:var(--muted);" id="eventIdBadge">場次：2026_event</span>
+        <span style="font-size:11.5px; color:var(--muted);" id="eventIdBadge">場次：2026_campus_event</span>
       </div>
       <div class="log-list" id="logList">
         <div style="text-align:center; color:var(--muted); font-size:12.5px; padding:18px 0;">
@@ -600,7 +729,7 @@
     </section>
   </div>
 
-  <!-- 全螢幕高對比結果提示（需點一下畫面才繼續掃下一位） -->
+  <!-- 全螢幕高對比結果提示（需點一下畫面才掃下一位） -->
   <div class="result-overlay" id="resultOverlay">
     <div class="result-icon" id="resultIcon">✅</div>
     <div class="result-title" id="resultTitle">領取成功！</div>
@@ -608,52 +737,73 @@
     <div class="result-hint">👆 點一下畫面，繼續掃描下一位</div>
   </div>
 
-  <!-- 設定與管理彈窗 -->
+  <!-- 管理員專屬彈窗 -->
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal">
       <div class="modal-head">
-        <h2>⚙️ 活動場次設定與管理</h2>
+        <h2>⚙️ 主辦老師管理中心</h2>
         <button type="button" class="icon-btn" id="btnCloseSettings">✕ 關閉</button>
       </div>
 
-      <div class="field">
-        <label>活動顯示名稱</label>
-        <input type="text" id="cfgEventTitle" placeholder="例如：115學年度校慶闖關券發放" />
-      </div>
-
-      <div class="field">
-        <label>活動場次代碼（更換代碼即可開啟全新活動，互不干擾）</label>
-        <input type="text" id="cfgEventId" placeholder="例如：2026_campus_fair" />
-      </div>
-
-      <div class="field">
-        <label>自訂站點名稱（覆蓋上方下拉選單，留空則用預設）</label>
-        <input type="text" id="cfgCustomStation" placeholder="例如：教務處前門" />
-      </div>
-
-      <div class="btn-row">
-        <button type="button" class="btn-sm" id="btnSaveSettings">💾 儲存設定</button>
-        <button type="button" class="btn-sm green" id="btnExportCsv">📥 匯出全場 CSV</button>
-      </div>
-
-      <hr style="border:none; border-top:1px solid rgba(255,255,255,0.1); margin:16px 0;" />
-
-      <div class="field">
-        <label>↩️ 撤銷誤刷（輸入卡號或學號，恢復為未領取狀態）</label>
-        <div style="display:flex; gap:8px;">
-          <input type="text" id="revokeIdInput" placeholder="輸入要撤銷的卡號或學號..." />
-          <button type="button" class="btn-sm danger" id="btnRevokeId" style="flex:0 0 auto; min-width:80px;">撤銷</button>
+      <!-- 1. 志工通關碼設定 -->
+      <div class="section-box">
+        <div class="section-title">🔑 1. 本次活動「志工通關碼」設定</div>
+        <div class="field">
+          <label>目前啟用的志工通關碼（至少 4 碼；留空按儲存即停用所有志工手機）</label>
+          <div style="display:flex; gap:8px;">
+            <input type="text" id="cfgStaffPin" placeholder="例如：4829" style="font-family:monospace; font-weight:700; font-size:16px;" />
+            <button type="button" class="btn-sm sec" id="btnGenPin" style="flex:0 0 auto; min-width:92px;">🎲 隨機 4 碼</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>活動顯示名稱</label>
+          <input type="text" id="cfgEventTitle" placeholder="例如：115雙語園遊會闖關券發放" />
+        </div>
+        <div class="field">
+          <label>活動場次代碼（換新代碼即可開啟全新一場活動）</label>
+          <input type="text" id="cfgEventId" placeholder="例如：2026_campus_event" />
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn-sm" id="btnSaveAdminConfig">💾 儲存並發布通關碼</button>
+          <button type="button" class="btn-sm danger" id="btnDisablePin">🚫 停用志工碼</button>
         </div>
       </div>
 
-      <div style="font-size:11.5px; color:var(--muted); margin-top:10px; line-height:1.5;">
-        💡 提示：同一張卡剛領完 <b>2.5 秒內</b>重複貼著不會誤報「已領取過」。<br />
-        若要全校同步，請確認所有工作人員手機的「活動場次代碼」完全一致。
+      <!-- 2. 產生各站快速開工 QR Code -->
+      <div class="section-box">
+        <div class="section-title">📱 2. 產生志工快速開工 QR Code（免打密碼）</div>
+        <div class="field">
+          <label>選擇或輸入要發放給志工的站點名稱</label>
+          <input type="text" id="qrStationInput" value="入口 A" placeholder="例如：入口 A、服務台..." />
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn-sm green" id="btnShowQr">📱 顯示開工 QR Code</button>
+          <button type="button" class="btn-sm sec" id="btnCopyInviteLink">📋 複製開工連結</button>
+        </div>
+        <div class="qr-preview" id="qrPreview">
+          <img id="qrImg" alt="開工 QR Code" />
+          <div class="qr-caption" id="qrCaption"></div>
+        </div>
+      </div>
+
+      <!-- 3. 匯出與撤銷 -->
+      <div class="section-box">
+        <div class="section-title">📊 3. 名單匯出與撤銷誤刷</div>
+        <div class="btn-row" style="margin-bottom:12px;">
+          <button type="button" class="btn-sm green" id="btnExportCsv">📥 匯出全場領取名單 CSV</button>
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label>↩️ 撤銷誤刷（輸入卡號或學號，恢復為未領取狀態）</label>
+          <div style="display:flex; gap:8px;">
+            <input type="text" id="revokeIdInput" placeholder="輸入要撤銷的卡號或學號..." />
+            <button type="button" class="btn-sm danger" id="btnRevokeId" style="flex:0 0 auto; min-width:78px;">撤銷</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- 主程式（ES Module，免建置直接載入 Firebase v10） -->
+  <!-- 主程式（ES Module，載入 Firebase Firestore + Auth） -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import {
@@ -663,13 +813,21 @@
       runTransaction,
       serverTimestamp,
       onSnapshot,
+      getDoc,
       getDocs,
+      setDoc,
       deleteDoc
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 
     // =========================================================================
-    // 🔧 【唯一需要修改的地方】貼上您的 Firebase 網頁應用程式設定
-    //    取得位置：Firebase Console → 專案設定 → 您的應用程式 → SDK 設定與配置
+    // Firebase 連線設定（密碼完全不存在此處，全由 Firebase Console 規則驗證）
     // =========================================================================
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyD9lsVDgH8ryaYWIlPMEK5NjQiwV6Uy6g0",
@@ -681,34 +839,84 @@
       measurementId: "G-0C446VYR5R"
     };
 
-    // 預設活動設定（也可在網頁右上角「⚙️ 設定」即時修改）
     const DEFAULT_EVENT_ID = "2026_campus_event";
     const DEFAULT_EVENT_TITLE = "校園闖關券 NFC 發放";
-    const DEBOUNCE_MS = 2500; // 同卡剛領完 2.5 秒內防抖，避免貼太久誤報重複
+    const DEBOUNCE_MS = 2500;
+
+    // 初始化 Firebase
+    const app = initializeApp(FIREBASE_CONFIG);
+    const db = getFirestore(app);
+    const auth = getAuth(app);
+
+    // 註冊 PWA Service Worker
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    // 攔截 PWA 安裝提示，顯示專屬安裝按鈕
+    let deferredInstallPrompt = null;
+    const btnInstallAuth = document.getElementById("btnInstallAuth");
+    const btnInstallMain = document.getElementById("btnInstallMain");
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      btnInstallAuth.classList.add("show");
+      btnInstallMain.classList.add("show");
+    });
+
+    async function triggerPwaInstall() {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === "accepted") {
+        btnInstallAuth.classList.remove("show");
+        btnInstallMain.classList.remove("show");
+      }
+      deferredInstallPrompt = null;
+    }
+    btnInstallAuth.addEventListener("click", triggerPwaInstall);
+    btnInstallMain.addEventListener("click", triggerPwaInstall);
 
     // =========================================================================
-    // 狀態與本機設定
+    // 狀態與網址參數解析（掃開工 QR Code 會自動帶入並抹除網址列 pin）
     // =========================================================================
-    const isFirebaseConfigured = Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
-    let db = null;
-    let unsubscribeCount = null;
-    let isNfcRunning = false;
-    let isProcessing = false;
-    let isWaitingTap = false; // 結果畫面顯示中，鎖定不接受新感應，需點一下畫面才掃下一位
-    let lastSuccessCard = { id: "", time: 0 };
-    let localSessionCount = 0;
-    const recentLogs = [];
-
-    // 讀取本機設定（網址參數 ?event=xxx&station=入口A 優先，方便做 QR Code 給各站掃）
     const urlParams = new URLSearchParams(window.location.search);
+    const urlPin = (urlParams.get("pin") || "").trim();
     let eventId = (urlParams.get("event") || localStorage.getItem("nfc_event_id") || DEFAULT_EVENT_ID).trim();
     let eventTitle = (urlParams.get("title") || localStorage.getItem("nfc_event_title") || DEFAULT_EVENT_TITLE).trim();
     let customStation = (urlParams.get("station") || localStorage.getItem("nfc_custom_station") || "").trim();
 
-    // DOM 參照
+    if (urlPin) {
+      // 立刻隱藏網址列中的通關碼，避免被旁人偷瞄
+      const cleanUrl = `${window.location.pathname}?event=${encodeURIComponent(eventId)}${customStation ? "&station=" + encodeURIComponent(customStation) : ""}`;
+      window.history.replaceState({}, "", cleanUrl);
+    }
+
+    let currentRole = null; // 'admin' | 'staff' | null
+    let activeStaffPin = localStorage.getItem(`nfc_staff_pin_${eventId}`) || "";
+    let adminEmail = "";
+    let currentCloudStaffPin = "";
+    let unsubscribeCount = null;
+    let isNfcRunning = false;
+    let isProcessing = false;
+    let isWaitingTap = false;
+    let lastSuccessCard = { id: "", time: 0 };
+    let localSessionCount = 0;
+    const recentLogs = [];
+
+    // DOM
+    const authScreen = document.getElementById("authScreen");
+    const mainApp = document.getElementById("mainApp");
+    const authError = document.getElementById("authError");
+    const authEventHint = document.getElementById("authEventHint");
+    const pinInput = document.getElementById("pinInput");
+    const btnPinLogin = document.getElementById("btnPinLogin");
+    const btnGoogleLogin = document.getElementById("btnGoogleLogin");
+
     const connDot = document.getElementById("connDot");
-    const connText = document.getElementById("connText");
-    const demoBanner = document.getElementById("demoBanner");
+    const roleBadgeText = document.getElementById("roleBadgeText");
+    const btnOpenSettings = document.getElementById("btnOpenSettings");
     const eventTitleDisplay = document.getElementById("eventTitleDisplay");
     const eventIdBadge = document.getElementById("eventIdBadge");
     const localCountEl = document.getElementById("localCount");
@@ -730,12 +938,16 @@
     const resultDetail = document.getElementById("resultDetail");
 
     const settingsModal = document.getElementById("settingsModal");
+    const cfgStaffPin = document.getElementById("cfgStaffPin");
     const cfgEventTitle = document.getElementById("cfgEventTitle");
     const cfgEventId = document.getElementById("cfgEventId");
-    const cfgCustomStation = document.getElementById("cfgCustomStation");
+    const qrStationInput = document.getElementById("qrStationInput");
+    const qrPreview = document.getElementById("qrPreview");
+    const qrImg = document.getElementById("qrImg");
+    const qrCaption = document.getElementById("qrCaption");
 
     // =========================================================================
-    // 音效引擎（Web Audio API，免外部 mp3 檔、0 延遲）
+    // 音效與工具
     // =========================================================================
     let audioCtx = null;
     function ensureAudio() {
@@ -753,9 +965,7 @@
         ensureAudio();
         if (!audioCtx) return;
         const now = audioCtx.currentTime;
-
         if (type === "ok") {
-          // 清脆叮咚兩聲（高音）
           [880, 1318.5].forEach((freq, idx) => {
             const osc = audioCtx.createOscillator();
             const gain = audioCtx.createGain();
@@ -769,7 +979,6 @@
             osc.stop(now + idx * 0.09 + 0.22);
           });
         } else {
-          // 低音警告雙響（重複領取）
           [240, 180].forEach((freq, idx) => {
             const osc = audioCtx.createOscillator();
             const gain = audioCtx.createGain();
@@ -787,55 +996,39 @@
     }
 
     function vibrateDevice(pattern) {
-      try {
-        if (navigator.vibrate) navigator.vibrate(pattern);
-      } catch (e) {}
-    }
-
-    // =========================================================================
-    // 初始化介面與 Firebase 連線
-    // =========================================================================
-    function getActiveStation() {
-      return customStation || stationSelect.value || "未命名站點";
+      try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
     }
 
     function sanitizeId(raw) {
-      return String(raw || "")
-        .trim()
-        .toUpperCase()
-        .replace(/[^A-Z0-9:_-]/g, "");
+      return String(raw || "").trim().toUpperCase().replace(/[^A-Z0-9:_-]/g, "");
     }
 
     function formatTime(dateObj) {
       const d = dateObj instanceof Date ? dateObj : new Date(dateObj);
       if (isNaN(d.getTime())) return "";
-      const hh = String(d.getHours()).padStart(2, "0");
-      const mm = String(d.getMinutes()).padStart(2, "0");
-      const ss = String(d.getSeconds()).padStart(2, "0");
-      return `${hh}:${mm}:${ss}`;
+      return [d.getHours(), d.getMinutes(), d.getSeconds()]
+        .map(n => String(n).padStart(2, "0"))
+        .join(":");
     }
 
-    function getDemoStoreKey() {
-      return `nfc_demo_claims_${eventId}`;
-    }
-
-    function getDemoClaims() {
-      try {
-        return JSON.parse(localStorage.getItem(getDemoStoreKey()) || "{}");
-      } catch (e) {
-        return {};
+    function showAuthError(msg) {
+      if (!msg) {
+        authError.classList.remove("show");
+        return;
       }
+      authError.textContent = msg;
+      authError.classList.add("show");
     }
 
-    function saveDemoClaims(map) {
-      try {
-        localStorage.setItem(getDemoStoreKey(), JSON.stringify(map));
-      } catch (e) {}
+    function getActiveStation() {
+      return customStation || stationSelect.value || "未命名站點";
     }
 
     function applyEventUi() {
       eventTitleDisplay.textContent = eventTitle;
       eventIdBadge.textContent = `場次：${eventId}`;
+      authEventHint.textContent = `場次「${eventId}」：請輸入當次志工通關碼，或由主辦老師以學校 Google 帳號登入`;
+
       const savedStation = localStorage.getItem("nfc_station_select");
       if (savedStation && Array.from(stationSelect.options).some(o => o.value === savedStation)) {
         stationSelect.value = savedStation;
@@ -852,60 +1045,162 @@
       }
     }
 
-    function initBackend() {
+    // =========================================================================
+    // 認證流程（志工 PIN 驗證 & 管理員 Google 信箱驗證）
+    // =========================================================================
+    async function verifyStaffPin(pinToTry, silent = false) {
+      const cleanPin = String(pinToTry || "").trim();
+      if (cleanPin.length < 4) {
+        if (!silent) showAuthError("請輸入至少 4 碼的志工通關碼。");
+        return false;
+      }
+
+      if (!silent) {
+        showAuthError("");
+        btnPinLogin.disabled = true;
+        btnPinLogin.textContent = "⏳ 驗證通關碼中...";
+      }
+
+      try {
+        // 透過 Firestore Rules 的 pin_check 虛擬路徑向伺服器驗碼（不洩漏真實密碼）
+        await getDoc(doc(db, "events", eventId, "pin_check", cleanPin));
+        activeStaffPin = cleanPin;
+        localStorage.setItem(`nfc_staff_pin_${eventId}`, cleanPin);
+        enterMainApp("staff");
+        return true;
+      } catch (err) {
+        localStorage.removeItem(`nfc_staff_pin_${eventId}`);
+        activeStaffPin = "";
+        if (!silent) {
+          showAuthError("❌ 通關碼錯誤、已停用，或主辦老師尚未建立本次活動通關碼。");
+        }
+        return false;
+      } finally {
+        btnPinLogin.disabled = false;
+        btnPinLogin.textContent = "🔓 驗證通關碼並開始發放";
+      }
+    }
+
+    async function verifyAdminAccess(user, silent = false) {
+      if (!user) return false;
+      try {
+        // 嘗試讀取活動主設定檔，只有 Firestore Rules 允許的管理員信箱才會成功
+        const evSnap = await getDoc(doc(db, "events", eventId));
+        if (evSnap.exists()) {
+          const data = evSnap.data();
+          currentCloudStaffPin = data.staffPin || "";
+          if (data.title) {
+            eventTitle = data.title;
+            localStorage.setItem("nfc_event_title", eventTitle);
+          }
+        } else {
+          currentCloudStaffPin = "";
+        }
+        adminEmail = user.email || "";
+        enterMainApp("admin");
+        return true;
+      } catch (err) {
+        await signOut(auth).catch(() => {});
+        if (!silent) {
+          showAuthError(`❌ 信箱「${user.email || "未知"}」尚未綁定為管理員。\n請確認已在 Firebase Firestore 規則加入此信箱並按「發布」。`);
+        }
+        return false;
+      }
+    }
+
+    function enterMainApp(role) {
+      currentRole = role;
+      showAuthError("");
+      authScreen.classList.add("hidden");
+      mainApp.classList.remove("hidden");
+      applyEventUi();
+
       if (unsubscribeCount) {
         unsubscribeCount();
         unsubscribeCount = null;
       }
 
-      if (!isFirebaseConfigured) {
-        demoBanner.classList.add("show");
-        connDot.className = "dot demo";
-        connText.textContent = "本機測試模式（未綁定 Firebase）";
-        totalCountEl.textContent = Object.keys(getDemoClaims()).length;
-        return;
-      }
-
-      demoBanner.classList.remove("show");
-      try {
-        if (!db) {
-          const app = initializeApp(FIREBASE_CONFIG);
-          db = getFirestore(app);
-        }
+      if (role === "admin") {
+        btnOpenSettings.classList.add("show");
         connDot.className = "dot online";
-        connText.textContent = "雲端即時同步中";
+        roleBadgeText.textContent = `管理員：${adminEmail}`;
 
-        const colRef = collection(db, "events", eventId, "claims");
+        // 管理員可即時監聽全場總數
         unsubscribeCount = onSnapshot(
-          colRef,
+          collection(db, "events", eventId, "claims"),
           (snap) => {
             totalCountEl.textContent = snap.size;
             connDot.className = "dot online";
-            connText.textContent = "雲端即時同步中";
           },
           (err) => {
-            console.error("監聽總數失敗:", err);
+            console.error("監聽失敗:", err);
             connDot.className = "dot offline";
-            connText.textContent = "雲端連線異常：" + err.code;
           }
         );
-      } catch (err) {
-        console.error("Firebase 初始化失敗:", err);
-        connDot.className = "dot offline";
-        connText.textContent = "Firebase 設定錯誤";
+      } else {
+        btnOpenSettings.classList.remove("show");
+        connDot.className = "dot online";
+        roleBadgeText.textContent = "志工發放模式（已驗證）";
+        totalCountEl.textContent = "已連線";
       }
     }
+
+    function exitToAuthScreen() {
+      if (unsubscribeCount) {
+        unsubscribeCount();
+        unsubscribeCount = null;
+      }
+      currentRole = null;
+      activeStaffPin = "";
+      adminEmail = "";
+      localStorage.removeItem(`nfc_staff_pin_${eventId}`);
+      mainApp.classList.add("hidden");
+      authScreen.classList.remove("hidden");
+      pinInput.value = "";
+      signOut(auth).catch(() => {});
+    }
+
+    document.getElementById("pinLoginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      ensureAudio();
+      verifyStaffPin(pinInput.value, false);
+    });
+
+    btnGoogleLogin.addEventListener("click", async () => {
+      ensureAudio();
+      showAuthError("");
+      btnGoogleLogin.disabled = true;
+      btnGoogleLogin.textContent = "⏳ 正在開啟 Google 登入...";
+      try {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        const cred = await signInWithPopup(auth, provider);
+        await verifyAdminAccess(cred.user, false);
+      } catch (err) {
+        if (err.code !== "auth/popup-closed-by-user") {
+          showAuthError("Google 登入失敗：" + (err.message || err.code));
+        }
+      } finally {
+        btnGoogleLogin.disabled = false;
+        btnGoogleLogin.textContent = "🔑 管理員 Google 帳號登入";
+      }
+    });
+
+    document.getElementById("btnLogout").addEventListener("click", () => {
+      if (confirm("確定要登出目前身分嗎？")) {
+        exitToAuthScreen();
+      }
+    });
 
     // =========================================================================
     // 核心防重複領取引擎（原子交易：0.1~0.3 秒完成判定）
     // =========================================================================
     async function processCardClaim(rawCode, sourceLabel) {
-      if (isWaitingTap || isProcessing) return;
+      if (isWaitingTap || isProcessing || !currentRole) return;
 
       const cardId = sanitizeId(rawCode);
       if (!cardId) return;
 
-      // 防連刷抖動：若 2.5 秒內剛成功領取過同一張卡，忽略這次重複觸發
       const nowMs = Date.now();
       if (lastSuccessCard.id === cardId && (nowMs - lastSuccessCard.time) < DEBOUNCE_MS) {
         return;
@@ -916,49 +1211,29 @@
       const station = getActiveStation();
 
       try {
-        let result;
-
-        if (!isFirebaseConfigured) {
-          // 本機測試模式
-          const claims = getDemoClaims();
-          if (claims[cardId]) {
-            result = {
-              status: "duplicate",
-              existing: claims[cardId]
-            };
-          } else {
-            const record = {
-              cardId,
-              station,
-              source: sourceLabel,
-              claimedAtText: formatTime(new Date()),
-              claimedAtMs: Date.now()
-            };
-            claims[cardId] = record;
-            saveDemoClaims(claims);
-            totalCountEl.textContent = Object.keys(claims).length;
-            result = { status: "ok", record };
+        const claimRef = doc(db, "events", eventId, "claims", cardId);
+        const result = await runTransaction(db, async (tx) => {
+          const snap = await tx.get(claimRef);
+          if (snap.exists()) {
+            return { status: "duplicate", existing: snap.data() };
           }
-        } else {
-          // Firebase Firestore 原子交易（多支手機同時掃也絕對不可能重複領取）
-          const claimRef = doc(db, "events", eventId, "claims", cardId);
-          result = await runTransaction(db, async (tx) => {
-            const snap = await tx.get(claimRef);
-            if (snap.exists()) {
-              return { status: "duplicate", existing: snap.data() };
-            }
-            const record = {
-              cardId,
-              station,
-              source: sourceLabel,
-              claimedAt: serverTimestamp(),
-              claimedAtText: formatTime(new Date()),
-              claimedAtMs: Date.now()
-            };
-            tx.set(claimRef, record);
-            return { status: "ok", record };
-          });
-        }
+          const record = {
+            cardId,
+            station,
+            source: sourceLabel,
+            claimedAt: serverTimestamp(),
+            claimedAtText: formatTime(new Date()),
+            claimedAtMs: Date.now()
+          };
+          // 志工模式附上通關碼供 Firestore 規則即時驗證
+          if (currentRole === "staff") {
+            record.staffPin = activeStaffPin;
+          } else if (adminEmail) {
+            record.issuedBy = adminEmail;
+          }
+          tx.set(claimRef, record);
+          return { status: "ok", record };
+        });
 
         const elapsedMs = Math.round(performance.now() - startMs);
         latencyText.textContent = `⚡ ${elapsedMs} ms`;
@@ -975,12 +1250,7 @@
             "領取成功！",
             `請發放闖關券<br/>卡號：${cardId}<br/>站點：${station}（${result.record.claimedAtText}）`
           );
-          pushRecentLog({
-            cardId,
-            status: "ok",
-            time: result.record.claimedAtText,
-            station
-          });
+          pushRecentLog({ cardId, status: "ok", time: result.record.claimedAtText, station });
         } else {
           const ex = result.existing || {};
           const prevTime = ex.claimedAtText || (ex.claimedAtMs ? formatTime(ex.claimedAtMs) : "稍早");
@@ -993,23 +1263,17 @@
             "你已領取過！",
             `此學生證不可重複領取<br/>首次領取：<b>${prevTime}</b> 於 <b>${prevStation}</b><br/>卡號：${cardId}`
           );
-          pushRecentLog({
-            cardId,
-            status: "dup",
-            time: formatTime(new Date()),
-            station: `原於 ${prevStation} ${prevTime} 領過`
-          });
+          pushRecentLog({ cardId, status: "dup", time: formatTime(new Date()), station: `原於 ${prevStation} ${prevTime} 領過` });
         }
       } catch (err) {
         console.error("寫入判定失敗:", err);
         playTone("dup");
         vibrateDevice([300, 100, 300]);
-        showResultOverlay(
-          "warn",
-          "⚠️",
-          "連線失敗，請重試",
-          `無法連線至雲端資料庫<br/>${err.message || err}`
-        );
+        if (err.code === "permission-denied") {
+          showResultOverlay("warn", "🔒", "通關碼已失效", "主辦老師可能已更換或關閉通關碼，請重新驗證");
+        } else {
+          showResultOverlay("warn", "⚠️", "連線失敗，請重試", `無法連線至雲端資料庫<br/>${err.message || err}`);
+        }
       } finally {
         isProcessing = false;
       }
@@ -1031,7 +1295,6 @@
     function pushRecentLog(entry) {
       recentLogs.unshift(entry);
       if (recentLogs.length > 30) recentLogs.pop();
-
       logList.innerHTML = recentLogs.map(item => `
         <div class="log-item ${item.status === "dup" ? "dup" : ""}">
           <div>
@@ -1054,7 +1317,7 @@
       if (!("NDEFReader" in window)) {
         nfcStatusTitle.textContent = "此瀏覽器不支援手機 Web NFC";
         nfcStatusDesc.innerHTML =
-          "Web NFC 僅支援 <b>Android 版 Chrome</b>（需 HTTPS 網址）。<br/>若使用 iPhone 或電腦，請直接使用下方「USB 讀卡機 / 手動輸入學號」欄位！";
+          "Web NFC 僅支援 <b>Android 版 Chrome</b>（需 HTTPS 網址）。<br/>若使用 iPhone 或電腦，請改用下方「USB 讀卡機 / 手動輸入學號」欄位！";
         btnStartNfc.textContent = "⚠️ 不支援 Web NFC（請改用下方輸入框）";
         return;
       }
@@ -1069,11 +1332,10 @@
         scannerCard.classList.add("scanning");
         nfcRing.textContent = "📲";
         nfcStatusTitle.textContent = "NFC 感應待命中...";
-        nfcStatusDesc.textContent = "請將學生證貼近手機背面感應區（領取後自動防重複）";
+        nfcStatusDesc.textContent = "請將學生證貼近手機背面感應區（掃完點一下螢幕換下一位）";
         btnStartNfc.textContent = "🟢 NFC 感應運行中（維持螢幕開啟）";
         btnStartNfc.classList.add("active");
 
-        // 嘗試申請 Wake Lock，避免現場發放中途手機自動鎖屏
         if ("wakeLock" in navigator) {
           try { await navigator.wakeLock.request("screen"); } catch (e) {}
         }
@@ -1086,7 +1348,6 @@
 
         ndef.onreading = (event) => {
           if (isWaitingTap || isProcessing) return;
-          // 優先讀取實體卡片出廠唯一序號 UID (serialNumber)
           const uid = event.serialNumber || "";
           if (uid) {
             processCardClaim(uid, "NFC");
@@ -1095,23 +1356,19 @@
           }
         };
       } catch (err) {
-        console.error("啟動 NFC 失敗:", err);
         nfcStatusTitle.textContent = "無法啟動 NFC";
-        nfcStatusDesc.textContent = "請確認手機已開啟 NFC 功能，並允許 Chrome 使用 NFC 權限。（錯誤：" + err.message + "）";
+        nfcStatusDesc.textContent = "請確認手機已開啟 NFC 功能並允許權限。（" + err.message + "）";
       }
     }
 
     btnStartNfc.addEventListener("click", startNfcScanner);
 
-    // 手動輸入 / USB NFC 讀卡機（HID 鍵盤按 Enter 送出）
     manualForm.addEventListener("submit", (e) => {
       e.preventDefault();
       ensureAudio();
       const val = manualInput.value;
       manualInput.value = "";
-      if (val && val.trim()) {
-        processCardClaim(val, "手動/讀卡機");
-      }
+      if (val && val.trim()) processCardClaim(val, "手動/讀卡機");
       manualInput.focus();
     });
 
@@ -1122,12 +1379,15 @@
     });
 
     // =========================================================================
-    // 設定與管理（匯出 CSV、切換場次、撤銷誤刷）
+    // 管理員中心（通關碼產生、開工 QR Code、匯出 CSV、撤銷誤刷）
     // =========================================================================
-    document.getElementById("btnOpenSettings").addEventListener("click", () => {
+    btnOpenSettings.addEventListener("click", () => {
+      if (currentRole !== "admin") return;
+      cfgStaffPin.value = currentCloudStaffPin;
       cfgEventTitle.value = eventTitle;
       cfgEventId.value = eventId;
-      cfgCustomStation.value = customStation;
+      qrStationInput.value = getActiveStation();
+      qrPreview.classList.remove("show");
       settingsModal.classList.add("show");
     });
 
@@ -1135,46 +1395,100 @@
       settingsModal.classList.remove("show");
     });
 
-    document.getElementById("btnSaveSettings").addEventListener("click", () => {
-      const nextTitle = cfgEventTitle.value.trim() || DEFAULT_EVENT_TITLE;
+    document.getElementById("btnGenPin").addEventListener("click", () => {
+      cfgStaffPin.value = String(Math.floor(1000 + Math.random() * 9000));
+    });
+
+    async function saveAdminEventConfig(newPinVal) {
       const nextEventId = cfgEventId.value.trim().replace(/[^a-zA-Z0-9_-]/g, "") || DEFAULT_EVENT_ID;
-      const nextCustomStation = cfgCustomStation.value.trim();
+      const nextTitle = cfgEventTitle.value.trim() || DEFAULT_EVENT_TITLE;
+      const cleanPin = String(newPinVal || "").trim();
 
-      eventTitle = nextTitle;
-      eventId = nextEventId;
-      customStation = nextCustomStation;
-
-      localStorage.setItem("nfc_event_title", eventTitle);
-      localStorage.setItem("nfc_event_id", eventId);
-      if (customStation) {
-        localStorage.setItem("nfc_custom_station", customStation);
-      } else {
-        localStorage.removeItem("nfc_custom_station");
+      if (cleanPin && cleanPin.length < 4) {
+        alert("志工通關碼至少需 4 碼！");
+        return;
       }
 
-      applyEventUi();
-      initBackend();
-      settingsModal.classList.remove("show");
+      try {
+        await setDoc(doc(db, "events", nextEventId), {
+          title: nextTitle,
+          staffPin: cleanPin,
+          updatedAt: serverTimestamp(),
+          updatedBy: adminEmail
+        }, { merge: true });
+
+        eventId = nextEventId;
+        eventTitle = nextTitle;
+        currentCloudStaffPin = cleanPin;
+        cfgStaffPin.value = cleanPin;
+        localStorage.setItem("nfc_event_id", eventId);
+        localStorage.setItem("nfc_event_title", eventTitle);
+
+        enterMainApp("admin");
+        alert(cleanPin
+          ? `✅ 已儲存並啟用志工通關碼：${cleanPin}\n現場志工輸入此碼或掃描 QR Code 即可開工！`
+          : "✅ 已停用志工通關碼，所有志工手機現在將無法再寫入紀錄。"
+        );
+      } catch (err) {
+        alert("儲存失敗：" + err.message);
+      }
+    }
+
+    document.getElementById("btnSaveAdminConfig").addEventListener("click", () => {
+      saveAdminEventConfig(cfgStaffPin.value);
+    });
+
+    document.getElementById("btnDisablePin").addEventListener("click", () => {
+      if (confirm("確定要停用本次活動的志工通關碼嗎？（停用後僅管理員本人可發放）")) {
+        saveAdminEventConfig("");
+      }
+    });
+
+    function buildVolunteerInviteUrl() {
+      if (!currentCloudStaffPin) {
+        alert("請先在上方設定並儲存一組「志工通關碼」！");
+        return null;
+      }
+      const st = qrStationInput.value.trim() || "入口 A";
+      const base = `${window.location.origin}${window.location.pathname}`;
+      return `${base}?event=${encodeURIComponent(eventId)}&station=${encodeURIComponent(st)}&pin=${encodeURIComponent(currentCloudStaffPin)}`;
+    }
+
+    document.getElementById("btnShowQr").addEventListener("click", () => {
+      const url = buildVolunteerInviteUrl();
+      if (!url) return;
+      const st = qrStationInput.value.trim() || "入口 A";
+      qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(url)}`;
+      qrCaption.textContent = `站點：${st}（通關碼：${currentCloudStaffPin}）\n請志工用 Android Chrome 掃碼即開工`;
+      qrPreview.classList.add("show");
+    });
+
+    document.getElementById("btnCopyInviteLink").addEventListener("click", async () => {
+      const url = buildVolunteerInviteUrl();
+      if (!url) return;
+      try {
+        await navigator.clipboard.writeText(url);
+        alert("✅ 已複製志工專屬開工連結！可直接貼到工作人員群組。");
+      } catch (e) {
+        prompt("請手動複製下方開工連結：", url);
+      }
     });
 
     document.getElementById("btnExportCsv").addEventListener("click", async () => {
       try {
-        let rows = [];
-        if (!isFirebaseConfigured) {
-          rows = Object.values(getDemoClaims());
-        } else {
-          const snap = await getDocs(collection(db, "events", eventId, "claims"));
-          snap.forEach(d => rows.push(d.data()));
-        }
-
+        const snap = await getDocs(collection(db, "events", eventId, "claims"));
+        const rows = [];
+        snap.forEach(d => rows.push(d.data()));
         rows.sort((a, b) => (a.claimedAtMs || 0) - (b.claimedAtMs || 0));
-        const header = ["卡號/學號", "發放站點", "領取時間", "來源"];
+
+        const header = ["卡號/學號", "發放站點", "領取時間", "來源", "發放人員"];
         const lines = [header.join(",")].concat(
           rows.map(r => [
             `"${(r.cardId || "").replace(/"/g, '""')}"`,
             `"${(r.station || "").replace(/"/g, '""')}"`,
             `"${r.claimedAtMs ? new Date(r.claimedAtMs).toLocaleString("zh-TW") : (r.claimedAtText || "")}"`,
-            `"${(r.source || "").replace(/"/g, '""')}"`
+            `"${(r.source || "").replace(/"/g, '""')}"`,
+            `"${(r.issuedBy || "志工").replace(/"/g, '""')}"`
           ].join(","))
         );
 
@@ -1199,24 +1513,38 @@
       if (!confirm(`確定要撤銷「${targetId}」的領取紀錄，使其可重新領取嗎？`)) return;
 
       try {
-        if (!isFirebaseConfigured) {
-          const claims = getDemoClaims();
-          delete claims[targetId];
-          saveDemoClaims(claims);
-          totalCountEl.textContent = Object.keys(claims).length;
-        } else {
-          await deleteDoc(doc(db, "events", eventId, "claims", targetId));
-        }
+        await deleteDoc(doc(db, "events", eventId, "claims", targetId));
         document.getElementById("revokeIdInput").value = "";
-        alert(`已撤銷 ${targetId}，該學生現在可重新感應領取。`);
+        alert(`✅ 已撤銷 ${targetId}，該學生現在可重新感應領取。`);
       } catch (err) {
         alert("撤銷失敗：" + err.message);
       }
     });
 
-    // 啟動初始化
+    // =========================================================================
+    // 啟動自動恢復登入狀態（依序檢查：網址開工 QR 碼 → 已登入管理員 → 本機記憶志工碼）
+    // =========================================================================
     applyEventUi();
-    initBackend();
+
+    let bootHandled = false;
+    onAuthStateChanged(auth, async (user) => {
+      if (bootHandled && !user) return;
+      bootHandled = true;
+
+      if (urlPin) {
+        const ok = await verifyStaffPin(urlPin, false);
+        if (ok) return;
+      }
+
+      if (user) {
+        const ok = await verifyAdminAccess(user, true);
+        if (ok) return;
+      }
+
+      if (activeStaffPin) {
+        await verifyStaffPin(activeStaffPin, true);
+      }
+    });
   </script>
 </body>
 </html>

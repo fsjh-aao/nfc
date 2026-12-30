@@ -1,21 +1,56 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // 僅開放活動領取集合：events/{eventId}/claims/{cardId}
-    match /events/{eventId}/claims/{cardId} {
-      // 允許查詢是否已領取與全場總數
-      allow read: if true;
 
-      // 嚴格防重複：僅允許「新建」不存在的卡號文件，禁止任何覆寫修改
+    // =========================================================================
+    // 🔧 【唯一需要修改的地方】填入允許當管理員的學校 Google 信箱（可填多位）
+    //    貼進 Firebase Console → Firestore Database → 規則 → 按「發布」即可
+    // =========================================================================
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email in [
+          "請改成您的管理員信箱@fsjh.kh.edu.tw"
+        ];
+    }
+
+    // 驗證志工通關碼是否與管理員在 App 內設定的當次活動通關碼相符
+    function isValidStaffPin(eventId, pin) {
+      return pin is string
+        && pin.size() >= 4
+        && exists(/databases/$(database)/documents/events/$(eventId))
+        && get(/databases/$(database)/documents/events/$(eventId)).data.staffPin == pin;
+    }
+
+    // 1. 活動主設定文件（存放當次活動名稱與志工通關碼）：僅管理員可讀寫
+    match /events/{eventId} {
+      allow read, write: if isAdmin();
+    }
+
+    // 2. 志工登入驗碼專用虛擬路徑（只驗對錯，絕不洩漏真實通關碼）
+    match /events/{eventId}/pin_check/{pinAttempt} {
+      allow get: if isAdmin() || isValidStaffPin(eventId, pinAttempt);
+      allow list, write: if false;
+    }
+
+    // 3. 學生證領取紀錄：events/{eventId}/claims/{cardId}
+    match /events/{eventId}/claims/{cardId} {
+      // 單筆查詢（刷卡瞬間檢查是否重複）
+      allow get: if true;
+
+      // 列表查詢（全場總計與匯出 CSV）：僅管理員可讀取全體名單
+      allow list: if isAdmin();
+
+      // 嚴格防重複寫入：必須未領取過，且為「管理員」或帶入「正確志工通關碼」
       allow create: if !exists(/databases/$(database)/documents/events/$(eventId)/claims/$(cardId))
                     && request.resource.data.cardId is string
-                    && request.resource.data.cardId.size() > 0;
+                    && request.resource.data.cardId.size() > 0
+                    && (isAdmin() || isValidStaffPin(eventId, request.resource.data.staffPin));
 
       // 禁止修改既有領取紀錄
       allow update: if false;
 
-      // 允許現場「撤銷誤刷」（若活動現場想徹底禁止任何人刪除，請改為 false）
-      allow delete: if true;
+      // 僅管理員可撤銷誤刷紀錄
+      allow delete: if isAdmin();
     }
 
     // 其餘未定義路徑全面禁止存取
