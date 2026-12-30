@@ -9,7 +9,7 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null
         && request.auth.token.email in [
-          "請改成您的管理員信箱@fsjh.kh.edu.tw"
+          "academic@fsjh.kh.edu.tw"
         ];
     }
 
@@ -21,9 +21,15 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/events/$(eventId)).data.staffPin == pin;
     }
 
-    // 1. 活動主設定文件（存放當次活動名稱與志工通關碼）：僅管理員可讀寫
+    // 1. 活動主設定文件（存放志工通關碼）：僅管理員可讀寫
     match /events/{eventId} {
       allow read, write: if isAdmin();
+    }
+
+    // 1-B. 活動公開顯示設定（活動名稱、發放站點清單，不含密碼）：全場手機即時同步讀取，僅管理員可修改
+    match /events/{eventId}/public/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
     }
 
     // 2. 志工登入驗碼專用虛擬路徑（只驗對錯，絕不洩漏真實通關碼）

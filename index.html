@@ -631,6 +631,35 @@
     .qr-preview.show { display: block; }
     .qr-preview img { width: 200px; height: 200px; display: block; margin: 0 auto 8px; }
     .qr-caption { font-size: 12.5px; font-weight: 700; }
+
+    .station-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .station-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(59, 130, 246, 0.2);
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      color: #e0f2fe;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .station-chip button {
+      background: none;
+      border: none;
+      color: #fca5a5;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      line-height: 1;
+      padding: 0 2px;
+    }
   </style>
 </head>
 <body>
@@ -800,12 +829,24 @@
         </div>
       </div>
 
-      <!-- 2. 產生各站快速開工 QR Code -->
+      <!-- 2. 發放站點管理（全場手機即時同步） -->
       <div class="section-box">
-        <div class="section-title">📱 2. 產生志工快速開工 QR Code（免打密碼）</div>
+        <div class="section-title">📍 2. 發放站點增刪管理（即時同步所有手機）</div>
+        <div class="station-chips" id="adminStationChips"></div>
+        <div class="field" style="margin-bottom:0;">
+          <div style="display:flex; gap:8px;">
+            <input type="text" id="newStationInput" placeholder="輸入新站點名稱，如：教務處前門..." />
+            <button type="button" class="btn-sm" id="btnAddStation" style="flex:0 0 auto; min-width:78px;">➕ 新增</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. 產生各站快速開工 QR Code -->
+      <div class="section-box">
+        <div class="section-title">📱 3. 產生志工快速開工 QR Code（免打密碼）</div>
         <div class="field">
-          <label>選擇或輸入要發放給志工的站點名稱</label>
-          <input type="text" id="qrStationInput" value="入口 A" placeholder="例如：入口 A、服務台..." />
+          <label>選擇要發放給志工的站點</label>
+          <select id="qrStationSelect"></select>
         </div>
         <div class="btn-row">
           <button type="button" class="btn-sm green" id="btnShowQr">📱 顯示開工 QR Code</button>
@@ -817,9 +858,9 @@
         </div>
       </div>
 
-      <!-- 3. 匯出與撤銷 -->
+      <!-- 4. 匯出與撤銷 -->
       <div class="section-box">
-        <div class="section-title">📊 3. 名單匯出與撤銷誤刷</div>
+        <div class="section-title">📊 4. 名單匯出與撤銷誤刷</div>
         <div class="btn-row" style="margin-bottom:12px;">
           <button type="button" class="btn-sm green" id="btnExportCsv">📥 匯出全場領取名單 CSV</button>
         </div>
@@ -884,6 +925,7 @@
 
     const DEFAULT_EVENT_ID = "2026_campus_event";
     const DEFAULT_EVENT_TITLE = "校園闖關券 NFC 發放";
+    const DEFAULT_STATIONS = ["入口 A", "入口 B", "入口 C", "服務台", "攤位 1", "攤位 2"];
     const DEBOUNCE_MS = 2500;
 
     // 初始化 Firebase
@@ -940,7 +982,9 @@
     let activeStaffPin = localStorage.getItem(`nfc_staff_pin_${eventId}`) || "";
     let adminEmail = "";
     let currentCloudStaffPin = "";
+    let stationsList = [...DEFAULT_STATIONS];
     let unsubscribeCount = null;
+    let unsubscribePublicConfig = null;
     let isNfcRunning = false;
     let isProcessing = false;
     let isWaitingTap = false;
@@ -990,7 +1034,9 @@
     const cfgStaffPin = document.getElementById("cfgStaffPin");
     const cfgEventTitle = document.getElementById("cfgEventTitle");
     const cfgEventId = document.getElementById("cfgEventId");
-    const qrStationInput = document.getElementById("qrStationInput");
+    const adminStationChips = document.getElementById("adminStationChips");
+    const newStationInput = document.getElementById("newStationInput");
+    const qrStationSelect = document.getElementById("qrStationSelect");
     const qrPreview = document.getElementById("qrPreview");
     const qrImg = document.getElementById("qrImg");
     const qrCaption = document.getElementById("qrCaption");
@@ -1073,25 +1119,89 @@
       return customStation || stationSelect.value || "未命名站點";
     }
 
+    function renderStationDropdowns() {
+      const prevVal = customStation || stationSelect.value || localStorage.getItem("nfc_station_select") || "";
+      const list = (stationsList && stationsList.length > 0) ? stationsList : DEFAULT_STATIONS;
+
+      stationSelect.innerHTML = "";
+      list.forEach(st => {
+        const opt = document.createElement("option");
+        opt.value = st;
+        opt.textContent = st;
+        stationSelect.appendChild(opt);
+      });
+
+      if (prevVal && !list.includes(prevVal)) {
+        const extra = document.createElement("option");
+        extra.value = prevVal;
+        extra.textContent = prevVal;
+        stationSelect.prepend(extra);
+      }
+      if (prevVal) {
+        stationSelect.value = prevVal;
+      }
+
+      if (qrStationSelect) {
+        const prevQr = qrStationSelect.value;
+        qrStationSelect.innerHTML = "";
+        list.forEach(st => {
+          const opt = document.createElement("option");
+          opt.value = st;
+          opt.textContent = st;
+          qrStationSelect.appendChild(opt);
+        });
+        if (prevQr && list.includes(prevQr)) {
+          qrStationSelect.value = prevQr;
+        }
+      }
+    }
+
+    function renderAdminStationChips() {
+      if (!adminStationChips) return;
+      if (!stationsList || stationsList.length === 0) {
+        adminStationChips.innerHTML = `<span style="font-size:12px; color:var(--muted);">尚無自訂站點</span>`;
+        return;
+      }
+      adminStationChips.innerHTML = stationsList.map((st, idx) => `
+        <span class="station-chip">
+          <span>${st}</span>
+          <button type="button" data-del-station-idx="${idx}" title="刪除此站點">✕</button>
+        </span>
+      `).join("");
+    }
+
+    function subscribePublicConfig() {
+      if (unsubscribePublicConfig) {
+        unsubscribePublicConfig();
+        unsubscribePublicConfig = null;
+      }
+      unsubscribePublicConfig = onSnapshot(
+        doc(db, "events", eventId, "public", "config"),
+        (snap) => {
+          if (snap.exists()) {
+            const d = snap.data();
+            if (d.title) {
+              eventTitle = d.title;
+              localStorage.setItem("nfc_event_title", eventTitle);
+              eventTitleDisplay.textContent = eventTitle;
+            }
+            if (Array.isArray(d.stations) && d.stations.length > 0) {
+              stationsList = d.stations;
+              renderStationDropdowns();
+              renderAdminStationChips();
+            }
+          }
+        },
+        () => {}
+      );
+    }
+
     function applyEventUi() {
       eventTitleDisplay.textContent = eventTitle;
       eventIdBadge.textContent = `場次：${eventId}`;
       authEventHint.textContent = `場次「${eventId}」：請輸入當次志工通關碼，或由主辦老師以學校 Google 帳號登入`;
-
-      const savedStation = localStorage.getItem("nfc_station_select");
-      if (savedStation && Array.from(stationSelect.options).some(o => o.value === savedStation)) {
-        stationSelect.value = savedStation;
-      }
-      if (customStation) {
-        let opt = Array.from(stationSelect.options).find(o => o.value === customStation);
-        if (!opt) {
-          opt = document.createElement("option");
-          opt.value = customStation;
-          opt.textContent = customStation;
-          stationSelect.prepend(opt);
-        }
-        stationSelect.value = customStation;
-      }
+      renderStationDropdowns();
+      renderAdminStationChips();
     }
 
     // =========================================================================
@@ -1163,6 +1273,7 @@
       authScreen.classList.add("hidden");
       mainApp.classList.remove("hidden");
       applyEventUi();
+      subscribePublicConfig();
 
       if (unsubscribeCount) {
         unsubscribeCount();
@@ -1541,11 +1652,53 @@
       cfgStaffPin.value = currentCloudStaffPin;
       cfgEventTitle.value = eventTitle;
       cfgEventId.value = eventId;
-      qrStationInput.value = getActiveStation();
+      renderStationDropdowns();
+      renderAdminStationChips();
       qrPreview.classList.remove("show");
       setRevokeScanMode(false);
       renderAdminRecentClaims();
       settingsModal.classList.add("show");
+    });
+
+    async function saveStationsToCloud(nextList) {
+      try {
+        await setDoc(doc(db, "events", eventId, "public", "config"), {
+          title: eventTitle,
+          stations: nextList,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        stationsList = nextList;
+        renderStationDropdowns();
+        renderAdminStationChips();
+      } catch (err) {
+        alert("更新站點清單失敗（請確認已發布最新 firestore.rules）：" + err.message);
+      }
+    }
+
+    document.getElementById("btnAddStation").addEventListener("click", async () => {
+      const name = newStationInput.value.trim();
+      if (!name) return;
+      if (stationsList.includes(name)) {
+        alert(`站點「${name}」已存在！`);
+        return;
+      }
+      const next = [...stationsList, name];
+      newStationInput.value = "";
+      await saveStationsToCloud(next);
+    });
+
+    adminStationChips.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-del-station-idx]");
+      if (!btn) return;
+      const idx = parseInt(btn.getAttribute("data-del-station-idx"), 10);
+      if (stationsList.length <= 1) {
+        alert("至少需保留 1 個發放站點！");
+        return;
+      }
+      const target = stationsList[idx];
+      if (!confirm(`確定要刪除站點「${target}」嗎？`)) return;
+      const next = stationsList.filter((_, i) => i !== idx);
+      await saveStationsToCloud(next);
     });
 
     document.getElementById("btnCloseSettings").addEventListener("click", () => {
@@ -1573,6 +1726,12 @@
           staffPin: cleanPin,
           updatedAt: serverTimestamp(),
           updatedBy: adminEmail
+        }, { merge: true });
+
+        await setDoc(doc(db, "events", nextEventId, "public", "config"), {
+          title: nextTitle,
+          stations: stationsList,
+          updatedAt: serverTimestamp()
         }, { merge: true });
 
         eventId = nextEventId;
@@ -1607,7 +1766,7 @@
         alert("請先在上方設定並儲存一組「志工通關碼」！");
         return null;
       }
-      const st = qrStationInput.value.trim() || "入口 A";
+      const st = (qrStationSelect && qrStationSelect.value) || getActiveStation();
       const base = `${window.location.origin}${window.location.pathname}`;
       return `${base}?event=${encodeURIComponent(eventId)}&station=${encodeURIComponent(st)}&pin=${encodeURIComponent(currentCloudStaffPin)}`;
     }
@@ -1615,9 +1774,9 @@
     document.getElementById("btnShowQr").addEventListener("click", () => {
       const url = buildVolunteerInviteUrl();
       if (!url) return;
-      const st = qrStationInput.value.trim() || "入口 A";
+      const st = (qrStationSelect && qrStationSelect.value) || getActiveStation();
       qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(url)}`;
-      qrCaption.textContent = `站點：${st}（通關碼：${currentCloudStaffPin}）\n請志工用 Android Chrome 掃碼即開工`;
+      qrCaption.textContent = `站點：${st}（通關碼：${currentCloudStaffPin}）\n請志工用手機掃碼即開工`;
       qrPreview.classList.add("show");
     });
 
