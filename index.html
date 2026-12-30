@@ -792,11 +792,23 @@
         <div class="btn-row" style="margin-bottom:12px;">
           <button type="button" class="btn-sm green" id="btnExportCsv">📥 匯出全場領取名單 CSV</button>
         </div>
+
+        <!-- 方式一：直接逼卡撤銷 -->
+        <div class="field">
+          <label>📡 方式一：拿誤刷的學生證貼手機直接撤銷（免輸入卡號）</label>
+          <button type="button" class="btn-sm danger" id="btnNfcRevokeMode" style="width:100%;">
+            📡 逼一下學生證直接撤銷
+          </button>
+          <div id="nfcRevokeHint" style="display:none; margin-top:6px; font-size:12px; color:#fde68a; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.45); border-radius:8px; padding:8px 10px;">
+            📲 撤銷模式待命中：請直接將要撤銷的學生證貼近手機背面感應區！
+          </div>
+        </div>
+
+        <!-- 方式二：從最近全場紀錄一鍵點撤銷 -->
         <div class="field" style="margin-bottom:0;">
-          <label>↩️ 撤銷誤刷（輸入卡號或學號，恢復為未領取狀態）</label>
-          <div style="display:flex; gap:8px;">
-            <input type="text" id="revokeIdInput" placeholder="輸入要撤銷的卡號或學號..." />
-            <button type="button" class="btn-sm danger" id="btnRevokeId" style="flex:0 0 auto; min-width:78px;">撤銷</button>
+          <label>📋 方式二：全場最近 10 筆領取紀錄（點一下即可撤銷）</label>
+          <div id="adminRecentClaims" style="display:flex; flex-direction:column; gap:6px; max-height:200px; overflow-y:auto;">
+            <div style="text-align:center; color:var(--muted); font-size:12px; padding:10px 0;">尚無領取紀錄</div>
           </div>
         </div>
       </div>
@@ -901,8 +913,10 @@
     let isNfcRunning = false;
     let isProcessing = false;
     let isWaitingTap = false;
+    let isRevokeScanMode = false;
     let lastSuccessCard = { id: "", time: 0 };
     let localSessionCount = 0;
+    let allAdminClaims = [];
     const recentLogs = [];
 
     // DOM
@@ -1125,12 +1139,17 @@
         connDot.className = "dot online";
         roleBadgeText.textContent = `管理員：${adminEmail}`;
 
-        // 管理員可即時監聽全場總數
+        // 管理員可即時監聽全場總數與最新紀錄（供一鍵撤銷誤刷用）
         unsubscribeCount = onSnapshot(
           collection(db, "events", eventId, "claims"),
           (snap) => {
             totalCountEl.textContent = snap.size;
             connDot.className = "dot online";
+            const list = [];
+            snap.forEach(d => list.push(d.data()));
+            list.sort((a, b) => (b.claimedAtMs || 0) - (a.claimedAtMs || 0));
+            allAdminClaims = list;
+            renderAdminRecentClaims();
           },
           (err) => {
             console.error("監聽失敗:", err);
@@ -1347,8 +1366,16 @@
         };
 
         ndef.onreading = (event) => {
-          if (isWaitingTap || isProcessing) return;
           const uid = event.serialNumber || "";
+          if (isRevokeScanMode) {
+            if (uid) {
+              handleNfcRevokeCard(uid);
+            } else {
+              alert("⚠️ 無法讀取卡片 UID，請重貼一次");
+            }
+            return;
+          }
+          if (isWaitingTap || isProcessing) return;
           if (uid) {
             processCardClaim(uid, "NFC");
           } else {
@@ -1388,10 +1415,13 @@
       cfgEventId.value = eventId;
       qrStationInput.value = getActiveStation();
       qrPreview.classList.remove("show");
+      setRevokeScanMode(false);
+      renderAdminRecentClaims();
       settingsModal.classList.add("show");
     });
 
     document.getElementById("btnCloseSettings").addEventListener("click", () => {
+      setRevokeScanMode(false);
       settingsModal.classList.remove("show");
     });
 
@@ -1504,21 +1534,90 @@
       }
     });
 
-    document.getElementById("btnRevokeId").addEventListener("click", async () => {
-      const targetId = sanitizeId(document.getElementById("revokeIdInput").value);
-      if (!targetId) {
-        alert("請先輸入要撤銷的卡號或學號");
-        return;
+    const btnNfcRevokeMode = document.getElementById("btnNfcRevokeMode");
+    const nfcRevokeHint = document.getElementById("nfcRevokeHint");
+    const adminRecentClaimsEl = document.getElementById("adminRecentClaims");
+
+    function setRevokeScanMode(active) {
+      isRevokeScanMode = active;
+      if (active) {
+        btnNfcRevokeMode.textContent = "⏹️ 取消逼卡撤銷模式";
+        btnNfcRevokeMode.classList.remove("danger");
+        btnNfcRevokeMode.classList.add("sec");
+        nfcRevokeHint.style.display = "block";
+      } else {
+        btnNfcRevokeMode.textContent = "📡 逼一下學生證直接撤銷";
+        btnNfcRevokeMode.classList.remove("sec");
+        btnNfcRevokeMode.classList.add("danger");
+        nfcRevokeHint.style.display = "none";
       }
-      if (!confirm(`確定要撤銷「${targetId}」的領取紀錄，使其可重新領取嗎？`)) return;
+    }
+
+    async function revokeClaimById(rawId, skipConfirm = false) {
+      const targetId = sanitizeId(rawId);
+      if (!targetId) return;
+      if (!skipConfirm && !confirm(`確定要撤銷「${targetId}」的領取紀錄，使其可重新領取嗎？`)) return;
 
       try {
-        await deleteDoc(doc(db, "events", eventId, "claims", targetId));
-        document.getElementById("revokeIdInput").value = "";
-        alert(`✅ 已撤銷 ${targetId}，該學生現在可重新感應領取。`);
+        const ref = doc(db, "events", eventId, "claims", targetId);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) {
+          alert(`ℹ️ 卡片「${targetId}」目前本來就尚未領取過，無須撤銷。`);
+          return;
+        }
+        await deleteDoc(ref);
+        playTone("ok");
+        vibrateDevice(100);
+        alert(`✅ 已成功撤銷「${targetId}」，該學生現在可以重新感應領取！`);
       } catch (err) {
         alert("撤銷失敗：" + err.message);
       }
+    }
+
+    async function handleNfcRevokeCard(rawUid) {
+      setRevokeScanMode(false);
+      await revokeClaimById(rawUid, true);
+    }
+
+    btnNfcRevokeMode.addEventListener("click", async () => {
+      if (isRevokeScanMode) {
+        setRevokeScanMode(false);
+        return;
+      }
+      if (!("NDEFReader" in window)) {
+        alert("此瀏覽器不支援手機 Web NFC，請直接從下方「最近 10 筆領取紀錄」點選撤銷！");
+        return;
+      }
+      if (!isNfcRunning) {
+        await startNfcScanner();
+      }
+      if (isNfcRunning) {
+        setRevokeScanMode(true);
+      }
+    });
+
+    function renderAdminRecentClaims() {
+      if (!adminRecentClaimsEl) return;
+      const top10 = allAdminClaims.slice(0, 10);
+      if (top10.length === 0) {
+        adminRecentClaimsEl.innerHTML = `<div style="text-align:center; color:var(--muted); font-size:12px; padding:10px 0;">尚無領取紀錄</div>`;
+        return;
+      }
+      adminRecentClaimsEl.innerHTML = top10.map(r => `
+        <div class="log-item" style="padding:7px 9px;">
+          <div style="min-width:0;">
+            <div class="log-uid" style="font-size:12px;">${r.cardId}</div>
+            <div class="log-meta">${r.claimedAtText || ""} • ${r.station || ""}</div>
+          </div>
+          <button type="button" class="btn-sm danger" data-revoke-id="${r.cardId}" style="flex:0 0 auto; min-width:58px; padding:5px 9px; font-size:11.5px;">↩️ 撤銷</button>
+        </div>
+      `).join("");
+    }
+
+    adminRecentClaimsEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-revoke-id]");
+      if (!btn) return;
+      revokeClaimById(btn.getAttribute("data-revoke-id"), false);
     });
 
     // =========================================================================
