@@ -177,6 +177,33 @@
     }
     .btn-install.show { display: block; }
 
+    .ios-install-tip {
+      display: none;
+      margin-top: 10px;
+      background: rgba(59, 130, 246, 0.14);
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      color: #bfdbfe;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      line-height: 1.5;
+      text-align: center;
+    }
+    .ios-install-tip.show { display: block; }
+
+    .offline-bar {
+      display: none;
+      background: #991b1b;
+      color: #fee2e2;
+      border: 1px solid #f87171;
+      border-radius: 12px;
+      padding: 9px 12px;
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .offline-bar.show { display: block; }
+
     /* ================= 主畫面 ================= */
     .app {
       min-height: 100%;
@@ -693,6 +720,7 @@
 
       <div style="margin-top:12px;">
         <button type="button" class="btn-install" id="btnInstallAuth">📲 安裝此系統為手機應用程式 (App)</button>
+        <div class="ios-install-tip" id="iosInstallTipAuth">💡 iPhone 安裝為全螢幕 App：點瀏覽器底部「分享 ⬆️」→ 選擇「加入主畫面」</div>
       </div>
     </div>
   </div>
@@ -717,6 +745,8 @@
     </header>
 
     <button type="button" class="btn-install" id="btnInstallMain">📲 安裝為手機 App（桌面一鍵開啟、無網址列）</button>
+    <div class="ios-install-tip" id="iosInstallTipMain">💡 iPhone 安裝為全螢幕 App：點瀏覽器底部「分享 ⬆️」→ 選擇「加入主畫面」</div>
+    <div class="offline-bar" id="offlineBar">⚠️ 手機目前無網路連線，暫時無法驗證發放，請確認 Wi-Fi 或行動網路！</div>
 
     <!-- 統計列 -->
     <section class="stats-row">
@@ -966,6 +996,47 @@
     btnInstallAuth.addEventListener("click", triggerPwaInstall);
     btnInstallMain.addEventListener("click", triggerPwaInstall);
 
+    // 偵測 iPhone Safari 且尚未加入主畫面時，顯示專屬安裝引導
+    const isIosSafari = /iPhone|iPad|iPod/i.test(navigator.userAgent || "") && !window.navigator.standalone;
+    if (isIosSafari) {
+      const t1 = document.getElementById("iosInstallTipAuth");
+      const t2 = document.getElementById("iosInstallTipMain");
+      if (t1) t1.classList.add("show");
+      if (t2) t2.classList.add("show");
+    }
+
+    // 螢幕恆亮 (Wake Lock) 統一管理：切出 App 回來時自動重新鎖定恆亮
+    async function requestScreenWakeLock() {
+      if (!("wakeLock" in navigator)) return;
+      try {
+        if (wakeLockSentinel) return;
+        wakeLockSentinel = await navigator.wakeLock.request("screen");
+        wakeLockSentinel.addEventListener("release", () => {
+          wakeLockSentinel = null;
+        });
+      } catch (e) {}
+    }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && (isNfcRunning || isCameraRunning)) {
+        requestScreenWakeLock();
+      }
+    });
+
+    // 即時網路狀態偵測
+    const offlineBar = document.getElementById("offlineBar");
+    function updateOnlineBanner() {
+      if (!offlineBar) return;
+      if (navigator.onLine === false) {
+        offlineBar.classList.add("show");
+      } else {
+        offlineBar.classList.remove("show");
+      }
+    }
+    window.addEventListener("online", updateOnlineBanner);
+    window.addEventListener("offline", updateOnlineBanner);
+    updateOnlineBanner();
+
     // =========================================================================
     // 狀態與網址參數解析（掃開工 QR Code 會自動帶入並抹除網址列 pin）
     // =========================================================================
@@ -991,6 +1062,8 @@
     let isNfcRunning = false;
     let isProcessing = false;
     let isWaitingTap = false;
+    let overlayUnlockAt = 0; // 紅畫面防手滑鎖定解除時間戳
+    let wakeLockSentinel = null;
     let isRevokeScanMode = false;
     let lastSuccessCard = { id: "", time: 0 };
     let localSessionCount = 0;
@@ -1232,6 +1305,19 @@
               renderStationDropdowns();
               renderAdminStationChips();
             }
+            // 若管理員清空全部紀錄，所有志工手機自動同步歸零「本機已發」與紀錄
+            if (d.resetEpoch) {
+              const seenEpoch = parseInt(localStorage.getItem(`nfc_reset_epoch_${eventId}`) || "0", 10) || 0;
+              if (d.resetEpoch > seenEpoch) {
+                localStorage.setItem(`nfc_reset_epoch_${eventId}`, String(d.resetEpoch));
+                localSessionCount = 0;
+                localCountEl.textContent = "0";
+                lastSuccessCard = { id: "", time: 0 };
+                recentLogs = [];
+                saveLocalEventState();
+                renderRecentLogs();
+              }
+            }
           }
         },
         () => {}
@@ -1427,7 +1513,15 @@
         return;
       }
 
+      if (navigator.onLine === false) {
+        playTone("dup");
+        vibrateDevice([250, 100, 250]);
+        showResultOverlay("warn", "📡", "手機無網路連線", "請檢查 Wi-Fi 或行動網路後再感應一次");
+        return;
+      }
+
       isProcessing = true;
+      latencyText.textContent = "⏳ 查詢中...";
       const startMs = performance.now();
       const station = getActiveStation();
 
@@ -1504,6 +1598,8 @@
 
     function showResultOverlay(type, icon, title, detailHtml) {
       isWaitingTap = true;
+      // 紅畫面（重複領取）或警告畫面加 600ms 防手滑鎖，避免剛跳出就被誤點關閉沒看清
+      overlayUnlockAt = Date.now() + (type === "ok" ? 250 : 650);
       resultOverlay.className = `result-overlay show ${type}`;
       resultIcon.textContent = icon;
       resultTitle.textContent = title;
@@ -1511,6 +1607,7 @@
     }
 
     resultOverlay.addEventListener("click", () => {
+      if (Date.now() < overlayUnlockAt) return;
       resultOverlay.classList.remove("show");
       isWaitingTap = false;
     });
@@ -1568,9 +1665,7 @@
         btnStartNfc.textContent = "🟢 NFC 感應運行中（維持螢幕開啟）";
         btnStartNfc.classList.add("active");
 
-        if ("wakeLock" in navigator) {
-          try { await navigator.wakeLock.request("screen"); } catch (e) {}
-        }
+        await requestScreenWakeLock();
 
         ndef.onreadingerror = () => {
           if (isWaitingTap || isProcessing) return;
@@ -1673,9 +1768,7 @@
         );
         isCameraRunning = true;
 
-        if ("wakeLock" in navigator) {
-          try { await navigator.wakeLock.request("screen"); } catch (e) {}
-        }
+        await requestScreenWakeLock();
       } catch (err) {
         await stopCameraScanner();
         alert("無法開啟相機，請確認已允許瀏覽器使用相機權限。\n（錯誤：" + (err.message || err) + "）");
@@ -2009,6 +2102,14 @@
           docs.slice(i, i + 450).forEach(d => batch.delete(d.ref));
           await batch.commit();
         }
+        // 通知全場所有志工手機同步歸零「本機已發」計數與紀錄
+        const resetNow = Date.now();
+        await setDoc(doc(db, "events", eventId, "public", "config"), {
+          resetEpoch: resetNow,
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        localStorage.setItem(`nfc_reset_epoch_${eventId}`, String(resetNow));
+
         localSessionCount = 0;
         localCountEl.textContent = "0";
         lastSuccessCard = { id: "", time: 0 };
