@@ -10,6 +10,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
   <style>
     :root {
       --bg: #0f172a;
@@ -369,6 +370,32 @@
       background: #15803d;
       box-shadow: 0 6px 18px rgba(21, 128, 61, 0.35);
     }
+    .btn-camera {
+      width: 100%;
+      padding: 13px 16px;
+      border-radius: 14px;
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      background: rgba(59, 130, 246, 0.16);
+      color: #bfdbfe;
+      font-size: 15px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+    }
+    .btn-camera.active {
+      background: #b91c1c;
+      border-color: #f87171;
+      color: #ffffff;
+    }
+    .camera-wrap {
+      width: 100%;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #000;
+      display: none;
+      border: 2px solid #38bdf8;
+    }
+    .camera-wrap.show { display: block; }
 
     .manual-box {
       background: var(--surface);
@@ -685,15 +712,19 @@
       </div>
     </section>
 
-    <!-- 主 NFC 感應卡片 -->
+    <!-- 主 NFC / 相機掃描卡片 -->
     <section class="scanner-card" id="scannerCard">
       <div class="nfc-ring" id="nfcRing">📡</div>
-      <div class="nfc-status-title" id="nfcStatusTitle">點擊下方按鈕啟動 NFC 感應</div>
+      <div class="nfc-status-title" id="nfcStatusTitle">選擇感應方式開始發放</div>
       <div class="nfc-status-desc" id="nfcStatusDesc">
-        支援 Android Chrome 直接感應學生證<br />
+        Android 可用 NFC 貼卡；iPhone / Android 皆可用相機掃學生證條碼<br />
         掃完一位 → 點一下螢幕 → 再掃下一位
       </div>
-      <button type="button" class="btn-main" id="btnStartNfc">🚀 啟動 NFC 學生證感應</button>
+      <button type="button" class="btn-main" id="btnStartNfc">🚀 啟動 NFC 學生證感應 (Android)</button>
+      <button type="button" class="btn-camera" id="btnToggleCamera">📷 啟動相機掃條碼 / QR Code (iPhone 適用)</button>
+      <div class="camera-wrap" id="cameraWrap">
+        <div id="cameraReader" style="width:100%;"></div>
+      </div>
     </section>
 
     <!-- 備援輸入 -->
@@ -941,7 +972,11 @@
     const nfcStatusTitle = document.getElementById("nfcStatusTitle");
     const nfcStatusDesc = document.getElementById("nfcStatusDesc");
     const btnStartNfc = document.getElementById("btnStartNfc");
+    const btnToggleCamera = document.getElementById("btnToggleCamera");
+    const cameraWrap = document.getElementById("cameraWrap");
     const manualForm = document.getElementById("manualForm");
+    let html5QrScanner = null;
+    let isCameraRunning = false;
     const manualInput = document.getElementById("manualInput");
     const latencyText = document.getElementById("latencyText");
     const logList = document.getElementById("logList");
@@ -1165,6 +1200,7 @@
     }
 
     function exitToAuthScreen() {
+      stopCameraScanner();
       if (unsubscribeCount) {
         unsubscribeCount();
         unsubscribeCount = null;
@@ -1389,6 +1425,98 @@
     }
 
     btnStartNfc.addEventListener("click", startNfcScanner);
+
+    // =========================================================================
+    // 相機掃描學生證條碼 / QR Code（支援 iPhone Safari、iPad、Android、筆電）
+    // =========================================================================
+    async function stopCameraScanner() {
+      if (html5QrScanner && isCameraRunning) {
+        try { await html5QrScanner.stop(); } catch (e) {}
+      }
+      isCameraRunning = false;
+      cameraWrap.classList.remove("show");
+      btnToggleCamera.classList.remove("active");
+      btnToggleCamera.textContent = "📷 啟動相機掃條碼 / QR Code (iPhone 適用)";
+      if (!isNfcRunning) {
+        scannerCard.classList.remove("scanning");
+        nfcRing.style.display = "flex";
+      }
+    }
+
+    async function startCameraScanner() {
+      ensureAudio();
+      if (typeof Html5Qrcode === "undefined") {
+        alert("掃碼模組尚在載入中，請稍候 2 秒再點一次！");
+        return;
+      }
+      if (isCameraRunning) {
+        await stopCameraScanner();
+        return;
+      }
+
+      try {
+        if (!html5QrScanner) {
+          const formats = typeof Html5QrcodeSupportedFormats !== "undefined" ? [
+            Html5QrcodeSupportedFormats.CODE_128,
+            Html5QrcodeSupportedFormats.CODE_39,
+            Html5QrcodeSupportedFormats.CODABAR,
+            Html5QrcodeSupportedFormats.EAN_13,
+            Html5QrcodeSupportedFormats.EAN_8,
+            Html5QrcodeSupportedFormats.ITF,
+            Html5QrcodeSupportedFormats.QR_CODE
+          ] : undefined;
+          html5QrScanner = new Html5Qrcode("cameraReader", formats ? { formatsToSupport: formats, verbose: false } : false);
+        }
+
+        cameraWrap.classList.add("show");
+        nfcRing.style.display = "none";
+        scannerCard.classList.add("scanning");
+        btnToggleCamera.classList.add("active");
+        btnToggleCamera.textContent = "⏹️ 關閉相機條碼掃描";
+        nfcStatusTitle.textContent = "📷 相機掃描待命中...";
+        nfcStatusDesc.textContent = "請將學生證條碼或 QR Code 對準鏡頭框內";
+
+        await html5QrScanner.start(
+          { facingMode: "environment" },
+          {
+            fps: 12,
+            qrbox: { width: 260, height: 130 },
+            aspectRatio: 1.5
+          },
+          (decodedText) => {
+            if (!decodedText) return;
+            if (isRevokeScanMode) {
+              handleNfcRevokeCard(decodedText);
+              return;
+            }
+            if (isWaitingTap || isProcessing) return;
+            processCardClaim(decodedText, "相機掃碼");
+          },
+          () => {}
+        );
+        isCameraRunning = true;
+
+        if ("wakeLock" in navigator) {
+          try { await navigator.wakeLock.request("screen"); } catch (e) {}
+        }
+      } catch (err) {
+        await stopCameraScanner();
+        alert("無法開啟相機，請確認已允許瀏覽器使用相機權限。\n（錯誤：" + (err.message || err) + "）");
+      }
+    }
+
+    btnToggleCamera.addEventListener("click", startCameraScanner);
+
+    // 若裝置不支援 Web NFC（例如 iPhone），自動將相機條碼按鈕變成主色，隱藏無效 NFC 按鈕
+    if (!("NDEFReader" in window)) {
+      btnStartNfc.style.display = "none";
+      btnToggleCamera.style.background = "var(--primary)";
+      btnToggleCamera.style.color = "#ffffff";
+      btnToggleCamera.style.borderColor = "transparent";
+      btnToggleCamera.textContent = "📷 啟動相機掃描學生證條碼 / QR Code";
+      nfcStatusTitle.textContent = "點擊下方按鈕開啟相機掃描";
+      nfcStatusDesc.innerHTML = "iPhone 專用模式：對準學生證條碼或 QR Code 即可極速發放<br/>掃完一位 → 點一下螢幕 → 再掃下一位";
+    }
 
     manualForm.addEventListener("submit", (e) => {
       e.preventDefault();
