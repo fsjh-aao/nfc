@@ -860,9 +860,10 @@
 
       <!-- 4. 匯出與撤銷 -->
       <div class="section-box">
-        <div class="section-title">📊 4. 名單匯出與撤銷誤刷</div>
+        <div class="section-title">📊 4. 名單匯出、撤銷與清空</div>
         <div class="btn-row" style="margin-bottom:12px;">
-          <button type="button" class="btn-sm green" id="btnExportCsv">📥 匯出全場領取名單 CSV</button>
+          <button type="button" class="btn-sm green" id="btnExportCsv">📥 匯出全場 CSV</button>
+          <button type="button" class="btn-sm danger" id="btnClearAllClaims">🗑️ 清空全部紀錄</button>
         </div>
 
         <!-- 方式一：直接逼卡撤銷 -->
@@ -900,7 +901,8 @@
       getDoc,
       getDocs,
       setDoc,
-      deleteDoc
+      deleteDoc,
+      writeBatch
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
     import {
       getAuth,
@@ -1917,6 +1919,48 @@
       const btn = e.target.closest("button[data-revoke-id]");
       if (!btn) return;
       revokeClaimById(btn.getAttribute("data-revoke-id"), false);
+    });
+
+    document.getElementById("btnClearAllClaims").addEventListener("click", async () => {
+      if (currentRole !== "admin") return;
+      const count = allAdminClaims.length;
+      if (count === 0) {
+        alert("目前本場次本來就沒有任何領取紀錄。");
+        return;
+      }
+      if (!confirm(`⚠️ 危險操作確認：\n確定要清空場次「${eventId}」的全部 ${count} 筆領取紀錄嗎？\n（測試完畢要正式開始前可用，清空後無法復原！）`)) {
+        return;
+      }
+      const typed = prompt(`為了防止誤觸，請輸入「清空」兩個字以確認刪除全部 ${count} 筆紀錄：`);
+      if (typed !== "清空") {
+        alert("已取消清空操作。");
+        return;
+      }
+
+      const btn = document.getElementById("btnClearAllClaims");
+      btn.disabled = true;
+      btn.textContent = "⏳ 清空中...";
+      try {
+        const snap = await getDocs(collection(db, "events", eventId, "claims"));
+        const docs = snap.docs;
+        // Firestore writeBatch 單批上限 500 筆，分批安全刪除
+        for (let i = 0; i < docs.length; i += 450) {
+          const batch = writeBatch(db);
+          docs.slice(i, i + 450).forEach(d => batch.delete(d.ref));
+          await batch.commit();
+        }
+        localSessionCount = 0;
+        localCountEl.textContent = "0";
+        lastSuccessCard = { id: "", time: 0 };
+        recentLogs.length = 0;
+        logList.innerHTML = `<div style="text-align:center; color:var(--muted); font-size:12.5px; padding:18px 0;">尚無感應紀錄，請將學生證靠向手機背面 NFC 感應區</div>`;
+        alert(`✅ 已成功清空場次「${eventId}」的全部 ${docs.length} 筆領取紀錄！`);
+      } catch (err) {
+        alert("清空失敗：" + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "🗑️ 清空全部紀錄";
+      }
     });
 
     // =========================================================================
