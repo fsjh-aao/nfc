@@ -1,0 +1,26 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 僅開放活動領取集合：events/{eventId}/claims/{cardId}
+    match /events/{eventId}/claims/{cardId} {
+      // 允許查詢是否已領取與全場總數
+      allow read: if true;
+
+      // 嚴格防重複：僅允許「新建」不存在的卡號文件，禁止任何覆寫修改
+      allow create: if !exists(/databases/$(database)/documents/events/$(eventId)/claims/$(cardId))
+                    && request.resource.data.cardId is string
+                    && request.resource.data.cardId.size() > 0;
+
+      // 禁止修改既有領取紀錄
+      allow update: if false;
+
+      // 允許現場「撤銷誤刷」（若活動現場想徹底禁止任何人刪除，請改為 false）
+      allow delete: if true;
+    }
+
+    // 其餘未定義路徑全面禁止存取
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
