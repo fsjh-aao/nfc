@@ -1131,14 +1131,19 @@
         stationSelect.appendChild(opt);
       });
 
-      if (prevVal && !list.includes(prevVal)) {
-        const extra = document.createElement("option");
-        extra.value = prevVal;
-        extra.textContent = prevVal;
-        stationSelect.prepend(extra);
-      }
-      if (prevVal) {
+      if (prevVal && list.includes(prevVal)) {
         stationSelect.value = prevVal;
+      } else if (customStation && !list.includes(customStation)) {
+        // 僅在透過專屬 QR Code 網址指定站點時才暫時保留
+        const extra = document.createElement("option");
+        extra.value = customStation;
+        extra.textContent = customStation;
+        stationSelect.prepend(extra);
+        stationSelect.value = customStation;
+      } else {
+        // 原先選取的站點已被刪除：自動切到清單第 1 個站點
+        stationSelect.value = list[0];
+        localStorage.setItem("nfc_station_select", list[0]);
       }
 
       if (qrStationSelect) {
@@ -1697,6 +1702,13 @@
       }
       const target = stationsList[idx];
       if (!confirm(`確定要刪除站點「${target}」嗎？`)) return;
+      if (customStation === target) {
+        customStation = "";
+        localStorage.removeItem("nfc_custom_station");
+      }
+      if (localStorage.getItem("nfc_station_select") === target) {
+        localStorage.removeItem("nfc_station_select");
+      }
       const next = stationsList.filter((_, i) => i !== idx);
       await saveStationsToCloud(next);
     });
