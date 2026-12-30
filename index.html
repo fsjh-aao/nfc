@@ -779,8 +779,9 @@
     <section class="log-box">
       <div class="log-header">
         <h3>📋 本機最近感應紀錄</h3>
-        <span style="font-size:11.5px; color:var(--muted);" id="eventIdBadge">場次：2026_campus_event</span>
+        <button type="button" id="btnDeviceTag" style="background:rgba(59,130,246,0.18); border:1px solid rgba(96,165,250,0.4); color:#93c5fd; border-radius:999px; padding:3px 9px; font-size:11.5px; font-weight:700; cursor:pointer; font-family:inherit;" title="點一下可自訂本支手機名稱">📱 本機：-- ✎</button>
       </div>
+      <div style="font-size:11px; color:var(--muted); margin:-4px 0 8px;" id="eventIdBadge">場次：2026_campus_event</div>
       <div class="log-list" id="logList">
         <div style="text-align:center; color:var(--muted); font-size:12.5px; padding:18px 0;">
           尚無感應紀錄，請將學生證靠向手機背面 NFC 感應區
@@ -994,7 +995,40 @@
     let lastSuccessCard = { id: "", time: 0 };
     let localSessionCount = 0;
     let allAdminClaims = [];
-    const recentLogs = [];
+    let recentLogs = [];
+
+    // 產生或讀取本支手機的固定識別代號（重整不變，點一下可自訂名稱如「1號機」）
+    function getOrInitDeviceName() {
+      let saved = localStorage.getItem("nfc_device_name");
+      if (!saved) {
+        const ua = navigator.userAgent || "";
+        const osTag = /iPhone|iPad|iPod/i.test(ua) ? "iPhone" : (/Android/i.test(ua) ? "Android" : "PC");
+        const randCode = Math.random().toString(36).substring(2, 6).toUpperCase();
+        saved = `${osTag}-${randCode}`;
+        localStorage.setItem("nfc_device_name", saved);
+      }
+      return saved;
+    }
+    let deviceName = getOrInitDeviceName();
+
+    function loadLocalEventState() {
+      localSessionCount = parseInt(localStorage.getItem(`nfc_local_count_${eventId}`) || "0", 10) || 0;
+      localCountEl.textContent = localSessionCount;
+      try {
+        const savedLogs = JSON.parse(localStorage.getItem(`nfc_recent_logs_${eventId}`) || "[]");
+        recentLogs = Array.isArray(savedLogs) ? savedLogs : [];
+      } catch (e) {
+        recentLogs = [];
+      }
+      renderRecentLogs();
+    }
+
+    function saveLocalEventState() {
+      try {
+        localStorage.setItem(`nfc_local_count_${eventId}`, String(localSessionCount));
+        localStorage.setItem(`nfc_recent_logs_${eventId}`, JSON.stringify(recentLogs.slice(0, 30)));
+      } catch (e) {}
+    }
 
     // DOM
     const authScreen = document.getElementById("authScreen");
@@ -1010,6 +1044,7 @@
     const btnOpenSettings = document.getElementById("btnOpenSettings");
     const eventTitleDisplay = document.getElementById("eventTitleDisplay");
     const eventIdBadge = document.getElementById("eventIdBadge");
+    const btnDeviceTag = document.getElementById("btnDeviceTag");
     const localCountEl = document.getElementById("localCount");
     const totalCountEl = document.getElementById("totalCount");
     const stationSelect = document.getElementById("stationSelect");
@@ -1206,9 +1241,22 @@
     function applyEventUi() {
       eventTitleDisplay.textContent = eventTitle;
       eventIdBadge.textContent = `場次：${eventId}`;
+      if (btnDeviceTag) btnDeviceTag.textContent = `📱 ${deviceName} ✎`;
       authEventHint.textContent = `場次「${eventId}」：請輸入當次志工通關碼，或由主辦老師以學校 Google 帳號登入`;
+      loadLocalEventState();
       renderStationDropdowns();
       renderAdminStationChips();
+    }
+
+    if (btnDeviceTag) {
+      btnDeviceTag.addEventListener("click", () => {
+        const nextName = prompt("請輸入這支手機的顯示名稱（例如：1號機、王老師手機）：", deviceName);
+        if (nextName && nextName.trim()) {
+          deviceName = nextName.trim().slice(0, 20);
+          localStorage.setItem("nfc_device_name", deviceName);
+          btnDeviceTag.textContent = `📱 ${deviceName} ✎`;
+        }
+      });
     }
 
     // =========================================================================
@@ -1394,6 +1442,7 @@
             cardId,
             station,
             source: sourceLabel,
+            deviceName,
             claimedAt: serverTimestamp(),
             claimedAtText: formatTime(new Date()),
             claimedAtMs: Date.now()
@@ -1428,15 +1477,16 @@
           const ex = result.existing || {};
           const prevTime = ex.claimedAtText || (ex.claimedAtMs ? formatTime(ex.claimedAtMs) : "稍早");
           const prevStation = ex.station || "其他站點";
+          const prevDev = ex.deviceName ? `（${ex.deviceName}）` : "";
           playTone("dup");
           vibrateDevice([220, 100, 220]);
           showResultOverlay(
             "dup",
             "⛔",
             "你已領取過！",
-            `此學生證不可重複領取<br/>首次領取：<b>${prevTime}</b> 於 <b>${prevStation}</b><br/>卡號：${cardId}`
+            `此學生證不可重複領取<br/>首次領取：<b>${prevTime}</b> 於 <b>${prevStation}</b>${prevDev}<br/>卡號：${cardId}`
           );
-          pushRecentLog({ cardId, status: "dup", time: formatTime(new Date()), station: `原於 ${prevStation} ${prevTime} 領過` });
+          pushRecentLog({ cardId, status: "dup", time: formatTime(new Date()), station: `原於 ${prevStation}${prevDev} ${prevTime} 領過` });
         }
       } catch (err) {
         console.error("寫入判定失敗:", err);
@@ -1465,9 +1515,11 @@
       isWaitingTap = false;
     });
 
-    function pushRecentLog(entry) {
-      recentLogs.unshift(entry);
-      if (recentLogs.length > 30) recentLogs.pop();
+    function renderRecentLogs() {
+      if (!recentLogs || recentLogs.length === 0) {
+        logList.innerHTML = `<div style="text-align:center; color:var(--muted); font-size:12.5px; padding:18px 0;">尚無感應紀錄，請將學生證靠向手機背面 NFC 感應區</div>`;
+        return;
+      }
       logList.innerHTML = recentLogs.map(item => `
         <div class="log-item ${item.status === "dup" ? "dup" : ""}">
           <div>
@@ -1479,6 +1531,13 @@
           </span>
         </div>
       `).join("");
+    }
+
+    function pushRecentLog(entry) {
+      recentLogs.unshift(entry);
+      if (recentLogs.length > 30) recentLogs.pop();
+      saveLocalEventState();
+      renderRecentLogs();
     }
 
     // =========================================================================
@@ -1812,11 +1871,12 @@
         snap.forEach(d => rows.push(d.data()));
         rows.sort((a, b) => (a.claimedAtMs || 0) - (b.claimedAtMs || 0));
 
-        const header = ["卡號/學號", "發放站點", "領取時間", "來源", "發放人員"];
+        const header = ["卡號/學號", "發放站點", "發放手機", "領取時間", "來源", "發放人員"];
         const lines = [header.join(",")].concat(
           rows.map(r => [
             `"${(r.cardId || "").replace(/"/g, '""')}"`,
             `"${(r.station || "").replace(/"/g, '""')}"`,
+            `"${(r.deviceName || "").replace(/"/g, '""')}"`,
             `"${r.claimedAtMs ? new Date(r.claimedAtMs).toLocaleString("zh-TW") : (r.claimedAtText || "")}"`,
             `"${(r.source || "").replace(/"/g, '""')}"`,
             `"${(r.issuedBy || "志工").replace(/"/g, '""')}"`
@@ -1908,7 +1968,7 @@
         <div class="log-item" style="padding:7px 9px;">
           <div style="min-width:0;">
             <div class="log-uid" style="font-size:12px;">${r.cardId}</div>
-            <div class="log-meta">${r.claimedAtText || ""} • ${r.station || ""}</div>
+            <div class="log-meta">${r.claimedAtText || ""} • ${r.station || ""}${r.deviceName ? " • " + r.deviceName : ""}</div>
           </div>
           <button type="button" class="btn-sm danger" data-revoke-id="${r.cardId}" style="flex:0 0 auto; min-width:58px; padding:5px 9px; font-size:11.5px;">↩️ 撤銷</button>
         </div>
@@ -1952,8 +2012,9 @@
         localSessionCount = 0;
         localCountEl.textContent = "0";
         lastSuccessCard = { id: "", time: 0 };
-        recentLogs.length = 0;
-        logList.innerHTML = `<div style="text-align:center; color:var(--muted); font-size:12.5px; padding:18px 0;">尚無感應紀錄，請將學生證靠向手機背面 NFC 感應區</div>`;
+        recentLogs = [];
+        saveLocalEventState();
+        renderRecentLogs();
         alert(`✅ 已成功清空場次「${eventId}」的全部 ${docs.length} 筆領取紀錄！`);
       } catch (err) {
         alert("清空失敗：" + err.message);
